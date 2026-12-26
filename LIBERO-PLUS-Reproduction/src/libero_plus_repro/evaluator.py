@@ -56,6 +56,44 @@ def _discover_default_classification_json() -> Path | None:
     return None
 
 
+def _get_task_bddl_file_path(task_suite: Any, task_id: int) -> str:
+    """Compatible wrapper for upstream LIBERO/LIBERO-Plus task BDDL path lookup."""
+    if hasattr(task_suite, "get_task_bddl_file_path"):
+        return str(task_suite.get_task_bddl_file_path(task_id))
+    if hasattr(task_suite, "get_task_bddl_file"):
+        return str(task_suite.get_task_bddl_file(task_id))
+    raise AttributeError(
+        "LIBERO task_suite provides neither get_task_bddl_file_path nor get_task_bddl_file"
+    )
+
+
+def _resolve_suite_variant_indices(
+    suites: list[str],
+    conditions: list[str],
+    classification_json: Path | None = None,
+) -> dict[tuple[str, str], list[int]]:
+    """Resolve all LIBERO-Plus task indices per (suite, condition) from installed benchmark."""
+    from libero.libero import benchmark
+
+    bench_dict = benchmark.get_benchmark_dict()
+    cls_path = classification_json or _discover_default_classification_json()
+    resolved_map: dict[tuple[str, str], list[int]] = {}
+    for suite in suites:
+        task_suite = bench_dict[suite]()
+        n_tasks = task_suite.get_num_tasks()
+        task_names = [_get_task_bddl_file_path(task_suite, i) for i in range(n_tasks)]
+        for condition in conditions:
+            if condition == "Original":
+                continue
+            resolved_map[(suite, condition)] = resolve_condition_task_indices(
+                suite=suite,
+                condition=condition,
+                task_names=task_names,
+                classification_json=cls_path,
+            )
+    return resolved_map
+
+
 def _run_libero_episode(
     adapter: Any,
     spec: EpisodeSpec,
@@ -68,18 +106,23 @@ def _run_libero_episode(
 
     bench_dict = benchmark.get_benchmark_dict()
     task_suite = bench_dict[spec.suite]()
-    n_tasks = task_suite.get_num_tasks()
-    task_names = [task_suite.get_task_bddl_file(i) for i in range(n_tasks)]
-    cls_path = classification_json or _discover_default_classification_json()
-    matched_indices = resolve_condition_task_indices(
-        suite=spec.suite,
-        condition=spec.condition,
-        task_names=task_names,
-        classification_json=cls_path,
-    )
-    resolved_task_idx = matched_indices[spec.task_index % len(matched_indices)]
+
+    if spec.resolved_task_index is not None:
+        resolved_task_idx = spec.resolved_task_index
+    else:
+        n_tasks = task_suite.get_num_tasks()
+        task_names = [_get_task_bddl_file_path(task_suite, i) for i in range(n_tasks)]
+        cls_path = classification_json or _discover_default_classification_json()
+        matched_indices = resolve_condition_task_indices(
+            suite=spec.suite,
+            condition=spec.condition,
+            task_names=task_names,
+            classification_json=cls_path,
+        )
+        resolved_task_idx = matched_indices[spec.task_index % len(matched_indices)]
+
     task = task_suite.get_task(resolved_task_idx)
-    bddl_file = task_suite.get_task_bddl_file(resolved_task_idx)
+    bddl_file = _get_task_bddl_file_path(task_suite, resolved_task_idx)
 
     env = OffScreenRenderEnv(
         bddl_file_name=bddl_file,
@@ -173,6 +216,8 @@ def run_evaluation(
     output_log: Path,
     tasks_per_suite: int = 10,
     trials_per_task: int = 50,
+    perturbation_trials: int = 1,
+    max_variants_per_suite: int | None = None,
     seed: int = 7,
     device: str = "cuda",
     resume: bool = True,
@@ -185,6 +230,14 @@ def run_evaluation(
     executed = 0
     skipped = 0
 
+    variant_map: dict[tuple[str, str], list[int]] | None = None
+    if not dry_run and any(c != "Original" for c in conditions):
+        variant_map = _resolve_suite_variant_indices(
+            suites=suites,
+            conditions=conditions,
+            classification_json=classification_json,
+        )
+
     with output_log.open("a" if resume else "w", encoding="utf-8") as fh:
         for model_key in model_keys:
             adapter = create_adapter(model_key, device=device, dry_run=dry_run)
@@ -195,6 +248,9 @@ def run_evaluation(
                 tasks_per_suite=tasks_per_suite,
                 trials_per_task=trials_per_task,
                 base_seed=seed,
+                perturbation_trials=perturbation_trials,
+                variant_indices_by_suite_condition=variant_map,
+                max_variants_per_suite=max_variants_per_suite,
             )
             loaded_suite = None
             for spec in specs:
@@ -229,8 +285,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--models", nargs="+", default=["openvla_oft_m"], choices=all_models + ["all"])
     parser.add_argument("--suites", nargs="+", default=list(SUITES), choices=list(SUITES) + ["all"])
     parser.add_argument("--conditions", nargs="+", default=["Original", "Light"], choices=list(ALL_CONDITIONS) + ["all"])
-    parser.add_argument("--tasks-per-suite", type=int, default=10)
-    parser.add_argument("--trials-per-task", type=int, default=50)
+    parser.add_argument("--tasks-per-suite", type=int, default=10, help="Tasks per suite for Original condition (default: 10)")
+    parser.add_argument("--trials-per-task", type=int, default=50, help="Trials per task for Original condition (default: 50)")
+    parser.add_argument("--perturbation-trials", type=int, default=1, help="Trials per perturbation variant (default: 1, matching LIBERO-Plus)")
+    parser.add_argument("--max-variants-per-suite", type=int, default=None, help="Optional cap on perturbation variants per suite (default: all matched variants)")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--classification-json", type=Path, default=None, help="Path to LIBERO-Plus task_classification.json")
@@ -252,6 +310,8 @@ def main() -> None:
         output_log=args.output_log,
         tasks_per_suite=args.tasks_per_suite,
         trials_per_task=args.trials_per_task,
+        perturbation_trials=args.perturbation_trials,
+        max_variants_per_suite=args.max_variants_per_suite,
         seed=args.seed,
         device=args.device,
         resume=not args.no_resume,

@@ -84,6 +84,73 @@ class TestLiberoPlusRepro(unittest.TestCase):
         self.assertAlmostEqual(report["average_drop_pp_by_perturbation"]["Camera"], 62.11, places=1)
         self.assertAlmostEqual(report["average_drop_pp_by_perturbation"]["Robot"], 60.05, places=1)
 
+    def test_resolve_condition_task_indices_classification_and_fallback(self):
+        from libero_plus_repro.perturbations import resolve_condition_task_indices
+        task_names = [
+            "pick_up_bowl_0.bddl",
+            "pick_up_bowl_light_diffuse_1.bddl",
+            "pick_up_bowl_view_cam_2.bddl",
+            "pick_up_bowl_initstate_3.bddl",
+        ]
+        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Light", task_names), [1])
+        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Camera", task_names), [2])
+        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Robot", task_names), [3])
+
+        with tempfile.TemporaryDirectory() as td:
+            cls_path = Path(td) / "task_classification.json"
+            cls_path.write_text(json.dumps({
+                "libero_spatial": [
+                    {"name": "pick_up_bowl_light_diffuse_1.bddl", "category": "Light Conditions"},
+                    {"name": "pick_up_bowl_view_cam_2.bddl", "category": "Camera Viewpoints"},
+                ]
+            }), encoding="utf-8")
+            self.assertEqual(
+                resolve_condition_task_indices("libero_spatial", "Light", task_names, cls_path),
+                [1],
+            )
+
+        with self.assertRaises(RuntimeError):
+            resolve_condition_task_indices("libero_spatial", "Noise", ["plain_task_0.bddl", "plain_task_1.bddl"])
+
+    def test_upstream_bddl_path_helper_and_full_variant_schedule(self):
+        from libero_plus_repro.evaluator import _get_task_bddl_file_path
+        from libero_plus_repro.perturbations import build_episode_specs
+
+        class UpstreamSuite:
+            def get_task_bddl_file_path(self, idx: int) -> str:
+                return f"/assets/task_{idx}_light.bddl"
+
+        class LegacySuite:
+            def get_task_bddl_file(self, idx: int) -> str:
+                return f"/assets/legacy_{idx}.bddl"
+
+        self.assertEqual(_get_task_bddl_file_path(UpstreamSuite(), 3), "/assets/task_3_light.bddl")
+        self.assertEqual(_get_task_bddl_file_path(LegacySuite(), 2), "/assets/legacy_2.bddl")
+
+        variant_map = {
+            ("libero_spatial", "Light"): list(range(286)),
+            ("libero_object", "Light"): list(range(286)),
+            ("libero_goal", "Light"): list(range(285)),
+            ("libero_10", "Light"): list(range(285)),
+        }
+        light_specs = build_episode_specs(
+            model_key="openvla_oft",
+            suites=SUITES,
+            conditions=["Light"],
+            variant_indices_by_suite_condition=variant_map,
+        )
+        self.assertEqual(len(light_specs), 1142)
+        self.assertTrue(all(s.trial_index == 0 for s in light_specs))
+        self.assertEqual(light_specs[0].resolved_task_index, 0)
+        self.assertEqual(light_specs[-1].resolved_task_index, 284)
+
+        orig_specs = build_episode_specs(
+            model_key="openvla_oft",
+            suites=SUITES,
+            conditions=["Original"],
+        )
+        self.assertEqual(len(orig_specs), 2000)
+
 
 if __name__ == "__main__":
     unittest.main()

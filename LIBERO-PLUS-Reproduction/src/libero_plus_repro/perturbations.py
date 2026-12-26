@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
 
 SUITES = ("libero_spatial", "libero_object", "libero_goal", "libero_10")
 PERTURBATION_DIMENSIONS = ("Camera", "Robot", "Language", "Light", "Background", "Noise", "Layout")
@@ -43,6 +43,7 @@ class EpisodeSpec:
     trial_index: int
     seed: int
     instruction: str
+    resolved_task_index: int | None = None
 
 
 def resolve_condition_task_indices(
@@ -105,24 +106,47 @@ def build_episode_specs(
     tasks_per_suite: int = 10,
     trials_per_task: int = 50,
     base_seed: int = 7,
+    perturbation_trials: int = 1,
+    variant_indices_by_suite_condition: Mapping[tuple[str, str], Sequence[int]] | None = None,
+    max_variants_per_suite: int | None = None,
 ) -> list[EpisodeSpec]:
+    """Build episode schedule.
+
+    - Original: tasks_per_suite (default 10) x trials_per_task (default 50).
+    - Perturbation conditions: all matched LIBERO-Plus variants (when resolved) x perturbation_trials (default 1).
+    """
     specs: list[EpisodeSpec] = []
     for suite in suites:
         for condition in conditions:
-            for task_idx in range(tasks_per_suite):
-                for trial_idx in range(trials_per_task):
-                    ep_id = f"{model_key}__{suite}__{condition}__t{task_idx:02d}_r{trial_idx:03d}"
-                    seed = base_seed + task_idx * 1000 + trial_idx
+            if condition == "Original":
+                task_pairs = [(i, i) for i in range(tasks_per_suite)]
+                n_trials = trials_per_task
+            else:
+                n_trials = perturbation_trials
+                if variant_indices_by_suite_condition and (suite, condition) in variant_indices_by_suite_condition:
+                    resolved = list(variant_indices_by_suite_condition[(suite, condition)])
+                    if max_variants_per_suite is not None:
+                        resolved = resolved[:max_variants_per_suite]
+                    task_pairs = [(pos, r_idx) for pos, r_idx in enumerate(resolved)]
+                else:
+                    n_tasks = max_variants_per_suite if max_variants_per_suite is not None else tasks_per_suite
+                    task_pairs = [(i, None) for i in range(n_tasks)]
+
+            for pos_idx, resolved_idx in task_pairs:
+                for trial_idx in range(n_trials):
+                    ep_id = f"{model_key}__{suite}__{condition}__t{pos_idx:04d}_r{trial_idx:03d}"
+                    seed = base_seed + pos_idx * 1000 + trial_idx
                     specs.append(
                         EpisodeSpec(
                             episode_id=ep_id,
                             model_key=model_key,
                             suite=suite,
                             condition=condition,
-                            task_index=task_idx,
+                            task_index=pos_idx,
                             trial_index=trial_idx,
                             seed=seed,
-                            instruction=f"[{suite}/{condition}] task_{task_idx}",
+                            instruction=f"[{suite}/{condition}] task_{pos_idx}",
+                            resolved_task_index=resolved_idx,
                         )
                     )
     return specs
