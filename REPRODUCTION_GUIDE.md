@@ -21,7 +21,7 @@ bash scripts/run_single.sh openvla_oft_m Light 7
 ```bash
 cd MLR-VLA
 # 参考 configs/mlr_vla/server.env.example 配置路径后启动 6,000 步后训练
-bash scripts/mlr_vla/train_mlr_vla.sh
+bash scripts/mlr_vla/train.sh
 ```
 
 ### 2.3 Light-RUA 混合推理监督

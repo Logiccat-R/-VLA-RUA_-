@@ -96,9 +96,13 @@ class TestLiberoPlusRepro(unittest.TestCase):
             "pick_up_bowl_initstate_3.bddl",
         ]
         # Fallback token matching
-        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Light", task_names), [1])
-        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Camera", task_names), [2])
-        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Robot", task_names), [3])
+        # Without classification_json, default strict mode must refuse substring guessing
+        with self.assertRaises(RuntimeError):
+            resolve_condition_task_indices("libero_spatial", "Camera", task_names)
+        # Explicit token fallback still works when opted in
+        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Light", task_names, allow_token_fallback=True), [1])
+        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Camera", task_names, allow_token_fallback=True), [2])
+        self.assertEqual(resolve_condition_task_indices("libero_spatial", "Robot", task_names, allow_token_fallback=True), [3])
 
         # Classification JSON matching
         with tempfile.TemporaryDirectory() as td:

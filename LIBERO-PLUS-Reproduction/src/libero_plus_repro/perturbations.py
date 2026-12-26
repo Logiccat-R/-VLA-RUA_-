@@ -51,6 +51,7 @@ def resolve_condition_task_indices(
     condition: str,
     task_names: Sequence[str],
     classification_json: Path | None = None,
+    allow_token_fallback: bool = False,
 ) -> list[int]:
     """Resolve task indices in a LIBERO/LIBERO-Plus suite matching a given condition."""
     if condition == "Original":
@@ -83,7 +84,7 @@ def resolve_condition_task_indices(
                 if target_cat in str(cat_val).lower():
                     matched.append(idx)
 
-    if not matched:
+    if not matched and allow_token_fallback:
         tokens = CONDITION_TOKENS[condition]
         for idx, name in enumerate(task_names):
             low = name.lower()
@@ -92,9 +93,10 @@ def resolve_condition_task_indices(
 
     if not matched:
         raise RuntimeError(
-            f"No LIBERO-Plus perturbation variants found for suite={suite!r}, condition={condition!r} "
-            f"(total tasks in suite={len(task_names)}). Ensure LIBERO-Plus BDDL variants are installed "
-            f"and pass --classification-json pointing to task_classification.json."
+            f"Unable to resolve exact LIBERO-Plus variants for suite={suite!r}, condition={condition!r} "
+            f"(total tasks in suite={len(task_names)}). Upstream LIBERO-Plus requires "
+            f"libero/libero/benchmark/task_classification.json (or explicit --classification-json) "
+            f"to avoid substring collisions such as shared _view_/_initstate suffixes."
         )
     return matched
 

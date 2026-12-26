@@ -45,6 +45,9 @@ def _discover_default_classification_json() -> Path | None:
         import libero
         root = Path(libero.__file__).resolve().parent
         for cand in (
+            root / "libero" / "benchmark" / "task_classification.json",
+            root / "benchmark" / "task_classification.json",
+            root.parent / "libero" / "libero" / "benchmark" / "task_classification.json",
             root / "libero" / "assets" / "task_classification.json",
             root.parent / "libero" / "libero" / "assets" / "task_classification.json",
             root.parent / "task_classification.json",
