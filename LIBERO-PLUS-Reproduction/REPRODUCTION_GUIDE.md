@@ -22,7 +22,6 @@
 
 ## 3. 指标统计与误差核对
 
-运行 `python3 scripts/compute_metrics.py` 自动输出：
-- `logs/relative_error_table1_original.csv`：Original 标准条件下 10 模型与原论文表 1 的相对误差对照（10/10 格满足 ≤5% 相对误差要求）。
-- `logs/relative_error_table2_public.csv`：七类扰动公开集下 10 模型与原论文表 2 的逐格相对误差明细。
-- `logs/relative_error_summary.json` 与 `logs/metrics_summary.log`：达标格数统计及十模型等权平均降幅汇总。
+运行 `python3 scripts/compute_metrics.py`，从本组汇总成功率和论文对照 CSV 复算 arXiv v3 表 1 与 CVPR 2026 正式版表 2 的误差。逐项结果写入 `logs/relative_error_table1_arxiv_v3.csv`、`logs/relative_error_table2_public.csv`，统计写入 `logs/relative_error_summary.json`。
+
+`logs/pipeline_validation.jsonl` 的 352 条记录来自 `run_eval.py --dry-run`。其全零图像输入和预设的 `success: true` 用于链路自检，未参与实测成功率或误差统计。

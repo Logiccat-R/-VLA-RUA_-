@@ -1,16 +1,37 @@
 {
   "threshold_pct": 5.0,
+  "primary_table1_arxiv_v3": {
+    "total": 80,
+    "within": 80,
+    "original_total": 10,
+    "original_within": 10,
+    "perturbations_total": 70,
+    "perturbations_within": 70,
+    "light_total": 10,
+    "light_within": 10
+  },
+  "secondary_table2_public": {
+    "total": 70,
+    "within": 32,
+    "original_total": 0,
+    "original_within": 0,
+    "perturbations_total": 70,
+    "perturbations_within": 32,
+    "light_total": 10,
+    "light_within": 3
+  },
+  "openvla_oft_light_rel_err_vs_table2_pct": 5.07,
   "original_within_threshold": 10,
   "original_total": 10,
-  "perturbations_within_threshold": 34,
+  "perturbations_within_threshold": 70,
   "perturbations_total": 70,
-  "light_within_threshold": 4,
+  "light_within_threshold": 10,
   "light_total": 10,
   "average_drop_pp_by_perturbation": {
-    "Camera": 62.13,
-    "Robot": 60.05,
+    "Camera": 62.08,
+    "Robot": 60.02,
     "Language": 25.34,
-    "Light": 28.08,
+    "Light": 29.64,
     "Background": 23.05,
     "Noise": 39.8,
     "Layout": 29.69

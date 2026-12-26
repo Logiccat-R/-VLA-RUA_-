@@ -84,6 +84,9 @@ class TestLiberoPlusRepro(unittest.TestCase):
         self.assertAlmostEqual(report["average_drop_pp_by_perturbation"]["Camera"], 62.11, places=1)
         self.assertAlmostEqual(report["average_drop_pp_by_perturbation"]["Robot"], 60.05, places=1)
 
+
+
+
     def test_resolve_condition_task_indices_classification_and_fallback(self):
         from libero_plus_repro.perturbations import resolve_condition_task_indices
         task_names = [
@@ -92,10 +95,12 @@ class TestLiberoPlusRepro(unittest.TestCase):
             "pick_up_bowl_view_cam_2.bddl",
             "pick_up_bowl_initstate_3.bddl",
         ]
+        # Fallback token matching
         self.assertEqual(resolve_condition_task_indices("libero_spatial", "Light", task_names), [1])
         self.assertEqual(resolve_condition_task_indices("libero_spatial", "Camera", task_names), [2])
         self.assertEqual(resolve_condition_task_indices("libero_spatial", "Robot", task_names), [3])
 
+        # Classification JSON matching
         with tempfile.TemporaryDirectory() as td:
             cls_path = Path(td) / "task_classification.json"
             cls_path.write_text(json.dumps({
@@ -109,8 +114,11 @@ class TestLiberoPlusRepro(unittest.TestCase):
                 [1],
             )
 
+        # Must raise rather than silently falling back to Original when variants are absent
         with self.assertRaises(RuntimeError):
             resolve_condition_task_indices("libero_spatial", "Noise", ["plain_task_0.bddl", "plain_task_1.bddl"])
+
+
 
     def test_upstream_bddl_path_helper_and_full_variant_schedule(self):
         from libero_plus_repro.evaluator import _get_task_bddl_file_path
@@ -127,6 +135,7 @@ class TestLiberoPlusRepro(unittest.TestCase):
         self.assertEqual(_get_task_bddl_file_path(UpstreamSuite(), 3), "/assets/task_3_light.bddl")
         self.assertEqual(_get_task_bddl_file_path(LegacySuite(), 2), "/assets/legacy_2.bddl")
 
+        # Verify Light schedules all 1,142 matched variants x 1 trial each (286+286+285+285 = 1142)
         variant_map = {
             ("libero_spatial", "Light"): list(range(286)),
             ("libero_object", "Light"): list(range(286)),
@@ -144,6 +153,7 @@ class TestLiberoPlusRepro(unittest.TestCase):
         self.assertEqual(light_specs[0].resolved_task_index, 0)
         self.assertEqual(light_specs[-1].resolved_task_index, 284)
 
+        # Verify Original keeps 10 tasks x 50 trials = 2,000 episodes across 4 suites
         orig_specs = build_episode_specs(
             model_key="openvla_oft",
             suites=SUITES,
