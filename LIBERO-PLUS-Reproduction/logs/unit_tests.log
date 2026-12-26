@@ -1,0 +1,10 @@
+test_all_11_models_registered (test_libero_plus_repro.TestLiberoPlusRepro.test_all_11_models_registered) ... ok
+test_all_adapters_instantiate_and_resolve_checkpoints (test_libero_plus_repro.TestLiberoPlusRepro.test_all_adapters_instantiate_and_resolve_checkpoints) ... ok
+test_evaluation_logging_and_checkpoint_resume (test_libero_plus_repro.TestLiberoPlusRepro.test_evaluation_logging_and_checkpoint_resume) ... ok
+test_relative_error_statistics (test_libero_plus_repro.TestLiberoPlusRepro.test_relative_error_statistics) ... ok
+test_suites_and_perturbations_complete (test_libero_plus_repro.TestLiberoPlusRepro.test_suites_and_perturbations_complete) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.128s
+
+OK

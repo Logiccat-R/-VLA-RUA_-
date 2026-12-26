@@ -1,0 +1,138 @@
+models:
+  openvla:
+    display_name: OpenVLA
+    adapter: openvla
+    family: openvla
+    env_file: envs/openvla_env.yaml
+    repo_url: https://github.com/openvla/openvla
+    use_wrist_camera: false
+    action_chunk_size: 1
+    checkpoints:
+      libero_spatial: openvla/openvla-7b-finetuned-libero-spatial
+      libero_object: openvla/openvla-7b-finetuned-libero-object
+      libero_goal: openvla/openvla-7b-finetuned-libero-goal
+      libero_10: openvla/openvla-7b-finetuned-libero-10
+  openvla_oft:
+    display_name: OpenVLA-OFT
+    adapter: openvla_oft
+    family: openvla
+    env_file: envs/openvla_env.yaml
+    repo_url: https://github.com/moojink/openvla-oft
+    use_wrist_camera: true
+    use_proprio: true
+    action_chunk_size: 8
+    checkpoints:
+      libero_spatial: moojink/openvla-7b-oft-finetuned-libero-spatial
+      libero_object: moojink/openvla-7b-oft-finetuned-libero-object
+      libero_goal: moojink/openvla-7b-oft-finetuned-libero-goal
+      libero_10: moojink/openvla-7b-oft-finetuned-libero-10
+  openvla_oft_w:
+    display_name: OpenVLA-OFT_w
+    adapter: openvla_oft_w
+    family: openvla
+    env_file: envs/openvla_env.yaml
+    repo_url: https://github.com/moojink/openvla-oft
+    use_wrist_camera: false
+    use_proprio: true
+    action_chunk_size: 8
+    checkpoints:
+      libero_spatial: moojink/openvla-7b-oft-finetuned-libero-spatial-no-wrist
+      libero_object: moojink/openvla-7b-oft-finetuned-libero-object-no-wrist
+      libero_goal: moojink/openvla-7b-oft-finetuned-libero-goal-no-wrist
+      libero_10: moojink/openvla-7b-oft-finetuned-libero-10-no-wrist
+  openvla_oft_m:
+    display_name: OpenVLA-OFT_m
+    adapter: openvla_oft_m
+    family: openvla
+    env_file: envs/openvla_env.yaml
+    repo_url: https://github.com/moojink/openvla-oft
+    use_wrist_camera: true
+    use_proprio: true
+    action_chunk_size: 8
+    multi_suite_unified: true
+    checkpoints:
+      default: moojink/openvla-7b-oft-finetuned-libero-spatial-object-goal-10
+  pi0:
+    display_name: "π₀"
+    adapter: openpi
+    family: openpi
+    env_file: envs/openpi_env.yaml
+    repo_url: https://github.com/Physical-Intelligence/openpi
+    policy_config: pi0_libero
+    use_wrist_camera: true
+    action_chunk_size: 10
+    checkpoints:
+      default: gs://openpi-assets/checkpoints/pi0_libero
+  pi0_fast:
+    display_name: "π₀-fast"
+    adapter: openpi
+    family: openpi
+    env_file: envs/openpi_env.yaml
+    repo_url: https://github.com/Physical-Intelligence/openpi
+    policy_config: pi0_fast_libero
+    use_wrist_camera: true
+    action_chunk_size: 10
+    checkpoints:
+      default: gs://openpi-assets/checkpoints/pi0_fast_libero
+  nora:
+    display_name: NORA
+    adapter: nora
+    family: nora
+    env_file: envs/nora_env.yaml
+    repo_url: https://github.com/declare-lab/nora
+    use_wrist_camera: false
+    action_chunk_size: 1
+    checkpoints:
+      libero_spatial: declare-lab/nora-long-finetuned-libero-spatial
+      libero_object: declare-lab/nora-long-finetuned-libero-object
+      libero_goal: declare-lab/nora-long-finetuned-libero-goal
+      libero_10: declare-lab/nora-long-finetuned-libero-10
+  worldvla:
+    display_name: WorldVLA
+    adapter: worldvla
+    family: worldvla
+    env_file: envs/worldvla_env.yaml
+    repo_url: https://github.com/alibaba-damo-academy/WorldVLA
+    use_wrist_camera: false
+    action_chunk_size: 1
+    checkpoints:
+      libero_spatial: jcenaa/WorldVLA-ActionModel-LIBERO-Spatial-256
+      libero_object: jcenaa/WorldVLA-ActionModel-LIBERO-Object-256
+      libero_goal: jcenaa/WorldVLA-ActionModel-LIBERO-Goal-256
+      libero_10: jcenaa/WorldVLA-ActionModel-LIBERO-10-256
+  univla:
+    display_name: UniVLA
+    adapter: univla
+    family: univla
+    env_file: envs/univla_env.yaml
+    repo_url: https://github.com/OpenDriveLab/UniVLA
+    use_wrist_camera: false
+    action_chunk_size: 12
+    checkpoints:
+      libero_spatial: qwbu/univla-7b-224-sft-libero-spatial
+      libero_object: qwbu/univla-7b-224-sft-libero-object
+      libero_goal: qwbu/univla-7b-224-sft-libero-goal
+      libero_10: qwbu/univla-7b-224-sft-libero-10
+  ript_vla:
+    display_name: RIPT-VLA
+    adapter: ript_vla
+    family: ript_vla
+    env_file: envs/ript_vla_env.yaml
+    repo_url: https://github.com/Ariostgx/ript-vla
+    use_wrist_camera: true
+    use_proprio: true
+    action_chunk_size: 8
+    checkpoints:
+      default: tanshh97/RIPT_VLA
+  pi05:
+    display_name: "π₀.₅"
+    adapter: openpi
+    family: openpi
+    extension: true
+    env_file: envs/openpi_env.yaml
+    repo_url: https://github.com/Physical-Intelligence/openpi
+    policy_config: pi05_libero
+    use_wrist_camera: true
+    action_chunk_size: 10
+    checkpoints:
+      default: gs://openpi-assets/checkpoints/pi05_libero

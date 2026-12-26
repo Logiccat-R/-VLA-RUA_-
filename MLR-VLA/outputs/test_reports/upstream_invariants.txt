@@ -1,0 +1,4 @@
+PASS: compute_loss AST differs only by lighting_aug at preprocessing.
+PASS: sample_actions AST is identical to the source import.
+PASS: Pi0 initialization AST differs only by assigning the static lighting config.
+PASS: uv.lock and pyproject.toml are identical to the source import.

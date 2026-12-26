@@ -1,0 +1,86 @@
+Traceback (most recent call last):
+  File "D:\Learning\���ݿ�ѧ����\MLR_VLA\openpi-mlr-vla\tests\mlr_vla\check_openpi_integration.py", line 15, in <module>
+    from openpi.models import model
+  File "D:\Learning\���ݿ�ѧ����\MLR_VLA\openpi-mlr-vla\src\openpi\models\model.py", line 21, in <module>
+    from openpi.models_pytorch import pi0_pytorch
+  File "D:\Learning\���ݿ�ѧ����\MLR_VLA\openpi-mlr-vla\src\openpi\models_pytorch\pi0_pytorch.py", line 9, in <module>
+    import openpi.models.gemma as _gemma
+  File "D:\Learning\���ݿ�ѧ����\MLR_VLA\openpi-mlr-vla\src\openpi\models\gemma.py", line 340, in <module>
+    class Module(nn.Module):
+    ...<80 lines>...
+            )
+  File "D:\Learning\���ݿ�ѧ����\MLR_VLA\openpi-mlr-vla\src\openpi\models\gemma.py", line 384, in Module
+    @at.typecheck
+     ^^^^^^^^^^^^
+  File "D:\Learning\���ݿ�ѧ����\MLR_VLA\openpi-mlr-vla\src\openpi\shared\array_typing.py", line 53, in typecheck
+    return cast(T, ft.partial(jaxtyped, typechecker=beartype.beartype)(t))
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\jaxtyping\_decorator.py", line 439, in jaxtyped
+    full_fn = _apply_typechecker(typechecker, full_fn)
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\jaxtyping\_decorator.py", line 73, in _apply_typechecker
+    return typechecker(fn)
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\decorcache.py", line 74, in beartype
+    return beartype_object(obj, conf)
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\decorcore.py", line 87, in beartype_object
+    _beartype_object_fatal(obj, conf=conf, **kwargs)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\decorcore.py", line 136, in _beartype_object_fatal
+    beartype_nontype(obj, **kwargs)  # type: ignore[return-value]
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\_decornontype.py", line 188, in beartype_nontype
+    return beartype_func(obj, **kwargs)  # type: ignore[return-value]
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\_decornontype.py", line 275, in beartype_func
+    func_wrapper_code = generate_code(decor_meta)
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\wrap\wrapmain.py", line 122, in generate_code
+    code_check_params = _code_check_args(decor_meta)
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\wrap\_wrapargs.py", line 404, in code_check_args
+    reraise_exception_placeholder(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        exception=exception,
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<9 lines>...
+        ),
+        ^^
+    )
+    ^
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_util\error\utilerrraise.py", line 137, in reraise_exception_placeholder
+    raise exception.with_traceback(exception.__traceback__)
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_decor\wrap\_wrapargs.py", line 256, in code_check_args
+    hint = sanify_hint_root_func(
+        hint=hint_insane,
+    ...<2 lines>...
+        arg_kind=arg_kind,
+    )
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_check\convert\convsanify.py", line 191, in sanify_hint_root_func
+    hint = reduce_hint(
+        hint=hint,
+    ...<5 lines>...
+        exception_prefix=exception_prefix,
+    )
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_check\convert\convreduce.py", line 246, in reduce_hint
+    hint = _reduce_hint_cached(hint, conf, exception_prefix)
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_util\cache\utilcachecall.py", line 249, in _callable_cached
+    raise exception
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_util\cache\utilcachecall.py", line 241, in _callable_cached
+    return_value = args_flat_to_return_value[args_flat] = func(
+                                                          ~~~~^
+        *args)
+        ^^^^^^
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_check\convert\convreduce.py", line 424, in _reduce_hint_cached
+    hint = hint_reducer(  # type: ignore[call-arg]
+        hint=hint,  # pyright: ignore[reportGeneralTypeIssues]
+        conf=conf,
+        exception_prefix=exception_prefix,
+    )
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_util\hint\pep\utilpepreduce.py", line 96, in reduce_hint_pep_unsigned
+    die_unless_hint(hint=hint, exception_prefix=exception_prefix)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_util\hint\utilhinttest.py", line 99, in die_unless_hint
+    die_unless_hint_nonpep(hint=hint, exception_prefix=exception_prefix)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\18422\AppData\Local\Temp\mlr-vla-jax-cpu\beartype\_util\hint\nonpep\utilnonpeptest.py", line 204, in die_unless_hint_nonpep
+    raise exception_cls(
+    ...<6 lines>...
+    )
+beartype.roar.BeartypeDecorHintNonpepException: Method openpi.models.gemma.Module.embed() parameter "tokens" type hint jaxtyping.Int[Array, 'b t'] | jaxtyping.Int[Tensor, 'b t'] either PEP-noncompliant or PEP-compliant but currently unsupported by @beartype. You suddenly feel encouraged to submit a feature request for this hint to our friendly issue tracker at:
+	https://github.com/beartype/beartype/issues

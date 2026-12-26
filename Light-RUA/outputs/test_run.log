@@ -1,0 +1,12 @@
+test_aligned_insert_continues_vla (test_light_rua.TestLightRUA.test_aligned_insert_continues_vla) ... ok
+test_exceeding_recheck_budget_pauses (test_light_rua.TestLightRUA.test_exceeding_recheck_budget_pauses) ... ok
+test_glare_triggers_reobserve (test_light_rua.TestLightRUA.test_glare_triggers_reobserve) ... ok
+test_grasp_delegates_to_vla (test_light_rua.TestLightRUA.test_grasp_delegates_to_vla) ... ok
+test_misalignment_triggers_realign (test_light_rua.TestLightRUA.test_misalignment_triggers_realign) ... ok
+test_nonfinite_confidence_pauses (test_light_rua.TestLightRUA.test_nonfinite_confidence_pauses) ... ok
+test_run_writes_decision_trace (test_light_rua.TestLightRUA.test_run_writes_decision_trace) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.001s
+
+OK

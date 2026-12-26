@@ -1,0 +1,2 @@
+PASS: static lighting config survives NNX split/merge and JIT with actual augmentation.
+PASS: enabling static config leaves NNX probe parameter paths, shapes and values identical.

@@ -1,0 +1,7 @@
+[
+  {"phase":"grasp"},
+  {"phase":"align","glare":true,"visible":true},
+  {"phase":"align","visible":true,"aligned":false},
+  {"phase":"align","visible":true,"aligned":true},
+  {"phase":"insert","visible":true,"aligned":true}
+]

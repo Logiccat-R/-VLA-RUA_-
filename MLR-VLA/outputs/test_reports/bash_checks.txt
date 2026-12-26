@@ -1,0 +1,16 @@
+scripts/mlr_vla/check_compatibility.sh: syntax OK
+scripts/mlr_vla/common.sh: syntax OK
+scripts/mlr_vla/evaluate.sh: syntax OK
+scripts/mlr_vla/preflight.sh: syntax OK
+scripts/mlr_vla/resume.sh: syntax OK
+scripts/mlr_vla/run_pipeline.sh: syntax OK
+scripts/mlr_vla/serve.sh: syntax OK
+scripts/mlr_vla/smoke_test.sh: syntax OK
+scripts/mlr_vla/train.sh: syntax OK
+preflight: help OK
+smoke_test: help OK
+train: help OK
+resume: help OK
+evaluate: help OK
+serve: help OK
+run_pipeline: help OK

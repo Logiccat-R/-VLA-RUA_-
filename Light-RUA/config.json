@@ -1,0 +1,12 @@
+{
+  "confidence_threshold": 0.7,
+  "max_rechecks": 2,
+  "api_timeout_sec": 15,
+  "max_frame_bytes": 8388608,
+  "supervised_phases": [
+    "align",
+    "insert"
+  ],
+  "vla_model": "pi0.5",
+  "observer_model": "astra"
+}

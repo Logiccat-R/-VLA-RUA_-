@@ -1,0 +1,157 @@
+{
+  "source": "Synthetic Demo",
+  "seed": 42,
+  "conditions": {
+    "seed": 42,
+    "low_gain": 0.3,
+    "high_gain": 2.0,
+    "warm_kelvin": 2700,
+    "cold_kelvin": 8500,
+    "reference_kelvin": 6500,
+    "temperature_strength": 0.65,
+    "direction_degrees": 90.0,
+    "direction_gain": 0.45,
+    "shadow_center": [
+      0.55,
+      0.52
+    ],
+    "shadow_degrees": 25.0,
+    "shadow_opacity": 0.48,
+    "shadow_softness": 0.08,
+    "highlight_center": [
+      0.45,
+      0.45
+    ],
+    "highlight_strength": 0.3,
+    "highlight_radius": 0.13,
+    "compound_gain": 0.65,
+    "compound_kelvin": 7800,
+    "normal_mae_relative_limit": 0.05,
+    "normal_mae_absolute_slack": 1e-06
+  },
+  "config": {
+    "probabilities": [
+      0.3,
+      0.3,
+      0.15,
+      0.15,
+      0.1
+    ],
+    "preserve_geometry": true,
+    "brightness_range": [
+      0.2,
+      3.0
+    ],
+    "saturation_range": [
+      0.2,
+      3.0
+    ],
+    "contrast_range": [
+      0.8,
+      1.2
+    ],
+    "sharpness_range": [
+      0.7,
+      1.3
+    ],
+    "gamma_range": [
+      0.5,
+      2.0
+    ],
+    "temperature_range": [
+      2700,
+      9000
+    ],
+    "reference_kelvin": 6500,
+    "temperature_strength": 0.65,
+    "angle_range_degrees": [
+      0,
+      360
+    ],
+    "directional_range": [
+      0.3,
+      1.8
+    ],
+    "opacity_range": [
+      0.15,
+      0.65
+    ],
+    "softness_range": [
+      0.02,
+      0.15
+    ],
+    "highlight_range": [
+      0.1,
+      0.4
+    ],
+    "highlight_radius_range": [
+      0.05,
+      0.2
+    ],
+    "noise_sigma_range": [
+      0.005,
+      0.025
+    ],
+    "low_light_gain_range": [
+      0.35,
+      0.7
+    ],
+    "view_exposure_range": [
+      0.94,
+      1.06
+    ],
+    "compound_strength": 0.55,
+    "protect_quality": true,
+    "min_mean": 0.035,
+    "max_mean": 0.965,
+    "max_clipped_fraction": 0.65
+  },
+  "shared_scene": {
+    "mode": 4,
+    "brightness": 1.0,
+    "saturation": 0.4421260356903076,
+    "contrast": 0.9928208589553833,
+    "sharpness": 0.7745943665504456,
+    "gamma": 1.9582958221435547,
+    "kelvin": 2700,
+    "angle": 25.0,
+    "directional_gain": 1.425119161605835,
+    "opacity": 0.47999998927116394,
+    "softness": 0.044820718467235565,
+    "highlight": 0.37119877338409424,
+    "radius": 0.09492818266153336,
+    "noise_sigma": 0.01885724440217018,
+    "dark_gain": 0.6477456092834473,
+    "spatial_mode": 1,
+    "compound_mode": 2
+  },
+  "views": [
+    {
+      "camera": 1,
+      "exposure": 0.9479048848152161,
+      "shadow_center": [
+        0.49357762932777405,
+        0.2634986639022827
+      ],
+      "angle_offset": -0.449465274810791
+    },
+    {
+      "camera": 2,
+      "exposure": 0.9613863229751587,
+      "shadow_center": [
+        0.7760792970657349,
+        0.20055289566516876
+      ],
+      "angle_offset": 2.422056198120117
+    },
+    {
+      "camera": 3,
+      "exposure": 1.0226340293884277,
+      "shadow_center": [
+        0.36590391397476196,
+        0.40955042839050293
+      ],
+      "angle_offset": 5.1231794357299805
+    }
+  ]
+}

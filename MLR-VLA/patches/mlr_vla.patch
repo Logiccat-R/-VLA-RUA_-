@@ -1,0 +1,2735 @@
+diff --git a/CHANGELOG_MLR_VLA.md b/CHANGELOG_MLR_VLA.md
+new file mode 100644
+index 0000000..d580f30
+--- /dev/null
++++ b/CHANGELOG_MLR_VLA.md
+@@ -0,0 +1,9 @@
++# MLR-VLA 变更记录
++
++## 初版
++
++- 在官方 OpenPI `215abfb217dbac7d5f1273282331b9b1866c0479` 源码快照添加训练时光照增强。
++- 加入 V2 配置继承、本地 LeRobot 路径绑定、完整参数树匹配和训练检查。
++- 复用官方训练与策略服务入口，输出实际更新步编号、持久化日志和恢复运行清单。
++- 增加固定条件的离线评估、离线推理 dry-run、无资产本地测试及合成图展示。
++- 交付官方源码完整包和轻量迁移 patch。
+diff --git a/README_MLR_VLA.md b/README_MLR_VLA.md
+new file mode 100644
+index 0000000..4a96bd3
+--- /dev/null
++++ b/README_MLR_VLA.md
+@@ -0,0 +1,25 @@
++# OpenPI–MLR-VLA
++
++面向 X-Trainer 双臂精密插接的 π0.5 多维光照鲁棒性后训练框架。目标任务为左臂持住蓝色套筒、右臂对准并插入橙黄色插杆，随后右爪释放、组合件仍稳定留在左臂。
++
++| 资料 | 内容 |
++|---|---|
++| [本地验证和交付状态](FINAL_STATUS.md) | 源码版本、实际测试和待验证项目 |
++| [训练指南](docs/TRAINING_GUIDE.md) | V2 权重、数据、持久化目录、四卡试训和恢复 |
++| [迁移指南](docs/SERVER_MIGRATION.md) | 从官方快照或已有 X-Trainer 工程接入 |
++| [部署与离线评估](docs/DEPLOYMENT_GUIDE.md) | 验证轨迹输入、指标、WebSocket 与 dry-run |
++| [中文方法说明](docs/MLR_VLA_METHOD.md) | 课程汇报、方法图和增强图 |
++| [版本清单](configs/mlr_vla/upstream.json) | 上游版本与子模块恢复来源 |
++
++本地算法测试使用 CPU JAX。在能访问 JAX、NumPy 和 PyYAML 的 Python 环境里执行下列命令。
++
++```bash
++export PYTHONPATH="$PWD/src:$PWD/packages/openpi-client/src"
++JAX_PLATFORMS=cpu python -m unittest discover -s tests/mlr_vla -v
++JAX_PLATFORMS=cpu python scripts/mlr_vla/visualize_augmentations.py --seed 42
++python scripts/mlr_vla/render_method_figures.py
++```
++
++在官方 CPU 兼容环境可额外运行 `python tests/mlr_vla/check_nnx_static.py`。完整官方环境可执行 `python tests/mlr_vla/check_openpi_integration.py` 复核实际 OpenPI 配置、Pi0.5 抽象参数树及 Orbax 小样本读写。
++
++正式训练需原有 V2 训练配置、V2 30K Orbax checkpoint、对应数据集和归一化资产。开跑前参照训练指南和迁移指南核对服务器上的实际接口。
+diff --git a/configs/mlr_vla/evaluation_config.yaml b/configs/mlr_vla/evaluation_config.yaml
+new file mode 100644
+index 0000000..cc87a60
+--- /dev/null
++++ b/configs/mlr_vla/evaluation_config.yaml
+@@ -0,0 +1,20 @@
++seed: 42
++low_gain: 0.30
++high_gain: 2.0
++warm_kelvin: 2700
++cold_kelvin: 8500
++reference_kelvin: 6500
++temperature_strength: 0.65
++direction_degrees: 90.0
++direction_gain: 0.45
++shadow_center: [0.55, 0.52]
++shadow_degrees: 25.0
++shadow_opacity: 0.48
++shadow_softness: 0.08
++highlight_center: [0.45, 0.45]
++highlight_strength: 0.30
++highlight_radius: 0.13
++compound_gain: 0.65
++compound_kelvin: 7800
++normal_mae_relative_limit: 0.05
++normal_mae_absolute_slack: 1.0e-6
+diff --git a/configs/mlr_vla/lighting_config.yaml b/configs/mlr_vla/lighting_config.yaml
+new file mode 100644
+index 0000000..678f27d
+--- /dev/null
++++ b/configs/mlr_vla/lighting_config.yaml
+@@ -0,0 +1,24 @@
++probabilities: [0.30, 0.30, 0.15, 0.15, 0.10]
++preserve_geometry: true
++brightness_range: [0.2, 3.0]
++saturation_range: [0.2, 3.0]
++contrast_range: [0.8, 1.2]
++sharpness_range: [0.7, 1.3]
++gamma_range: [0.5, 2.0]
++temperature_range: [2700, 9000]
++reference_kelvin: 6500
++temperature_strength: 0.65
++angle_range_degrees: [0, 360]
++directional_range: [0.3, 1.8]
++opacity_range: [0.15, 0.65]
++softness_range: [0.02, 0.15]
++highlight_range: [0.1, 0.4]
++highlight_radius_range: [0.05, 0.20]
++noise_sigma_range: [0.005, 0.025]
++low_light_gain_range: [0.35, 0.7]
++view_exposure_range: [0.94, 1.06]
++compound_strength: 0.55
++protect_quality: true
++min_mean: 0.035
++max_mean: 0.965
++max_clipped_fraction: 0.65
+diff --git a/configs/mlr_vla/server.env.example b/configs/mlr_vla/server.env.example
+new file mode 100644
+index 0000000..a9ea6ae
+--- /dev/null
++++ b/configs/mlr_vla/server.env.example
+@@ -0,0 +1,16 @@
++# Copy to server.env or point MLR_ENV_FILE at your own copy.
++# Paths refer to the server. Quote values containing spaces.
++V2_CONFIG_NAME=
++V2_CHECKPOINT_DIR=
++DATASET_DIR=
++ASSETS_DIR=
++OUTPUT_DIR=
++RUN_NAME=mlr_vla_v2_30k
++VALIDATION_MANIFEST=
++# Optional. Use the existing OpenPI virtual environment's Python.
++# Export MLR_PYTHON=/path/to/openpi/.venv/bin/python in the shell, outside this file.
++# Optional, for serve.sh. Defaults to the selected best checkpoint.
++# POLICY_CHECKPOINT_DIR=
++# Optional. Default: loopback, to allow a local dry-run or SSH port forward.
++POLICY_HOST=127.0.0.1
++POLICY_PORT=8000
+diff --git a/configs/mlr_vla/train_config.yaml b/configs/mlr_vla/train_config.yaml
+new file mode 100644
+index 0000000..61b3ce6
+--- /dev/null
++++ b/configs/mlr_vla/train_config.yaml
+@@ -0,0 +1,18 @@
++steps: 6000
++max_steps: 10000
++smoke_steps: 75
++warmup_steps: 200
++peak_lr: 1.0e-5
++final_lr: 1.0e-6
++adam_betas: [0.9, 0.95]
++adam_epsilon: 1.0e-8
++weight_decay: 1.0e-10
++gradient_clip: 1.0
++batch_size: 32
++fsdp_devices: 4
++gpus: 4
++save_interval: 500
++keep_period: 1000
++log_interval: 50
++seed: 42
++min_free_gib: 200
+diff --git a/configs/mlr_vla/upstream.json b/configs/mlr_vla/upstream.json
+new file mode 100644
+index 0000000..6ee1e6e
+--- /dev/null
++++ b/configs/mlr_vla/upstream.json
+@@ -0,0 +1,20 @@
++{
++  "repository": "https://github.com/Physical-Intelligence/openpi",
++  "commit": "215abfb217dbac7d5f1273282331b9b1866c0479",
++  "source_archive": "https://codeload.github.com/Physical-Intelligence/openpi/zip/215abfb217dbac7d5f1273282331b9b1866c0479",
++  "git_tree": "61c9f9e5f379d2ce053fa84a93d7f04eef8ee4b8",
++  "submodules": [
++    {
++      "path": "third_party/aloha",
++      "repository": "https://github.com/Physical-Intelligence/aloha.git",
++      "commit": "d1dc83afd89ded4379851257fe5d85632d31d5ec",
++      "archive": "https://codeload.github.com/Physical-Intelligence/aloha/zip/d1dc83afd89ded4379851257fe5d85632d31d5ec"
++    },
++    {
++      "path": "third_party/libero",
++      "repository": "https://github.com/Lifelong-Robot-Learning/LIBERO.git",
++      "commit": "f78abd68ee283de9f9be3c8f7e2a9ad60246e95c",
++      "archive": "https://codeload.github.com/Lifelong-Robot-Learning/LIBERO/zip/f78abd68ee283de9f9be3c8f7e2a9ad60246e95c"
++    }
++  ]
++}
+diff --git a/docs/DEPLOYMENT_GUIDE.md b/docs/DEPLOYMENT_GUIDE.md
+new file mode 100644
+index 0000000..a8d8a97
+--- /dev/null
++++ b/docs/DEPLOYMENT_GUIDE.md
+@@ -0,0 +1,34 @@
++# 离线评估与部署
++
++## 验证轨迹格式
++
++使用独立验证轨迹。将授权采集的 V2 客户端输入导出成每条轨迹一个 NPZ，字段名、形状和坐标系沿用原部署契约。保留部署提示词、相机格式、机器人状态，以及对应时刻的示教动作 chunk。对同一真实轨迹记录时，可通过前移示教动作生成未来 chunk，尾段不足用 `action_valid` 标记。
++
++```json
++{
++  "split": "held_out",
++  "ground_truth_units": "v2_policy_output",
++  "camera_keys": ["<actual_v2_camera_key_1>", "<actual_v2_camera_key_2>"],
++  "trajectories": ["episode_001.npz", "episode_002.npz"]
++}
++```
++
++每个 NPZ 内相机数据为 `[T,H,W,3]` 或 `[T,3,H,W]` uint8 RGB，扰动保持原轴顺序。其他 V2 输入同样以 T 为首维，语言使用 Unicode 数组。额外字段 `gt_actions` 为 `[T,Horizon,真实输出动作维度]`，必须与原策略反归一化后的输出维度、物理单位和坐标一致。`action_valid` 为可选 `[T,Horizon]` 布尔数组。模型内部 padding 后的维度由 V2 模型配置决定，评估噪声会按模型内部形状构造。清单内路径相对于清单文件。重叠的诊断数据显式标为 `training_overlap`，运行时加入 `--allow-training-overlap`。
++
++```bash
++bash scripts/mlr_vla/evaluate.sh --env /path/server.env --manifest /path/holdout.json
++bash scripts/mlr_vla/evaluate.sh --env /path/server.env --dry-run \
++  --manifest /path/holdout.json --checkpoint /path/to/mlr/checkpoint
++```
++
++离线条件固定在 `evaluation_config.yaml`。同一帧在不同 checkpoint 及光照条件下使用相同的采样噪声。MAE 与 RMSE 对真实示教动作计算，偏差另外与相同模型的正常光照输出比较。计时包含策略预处理、模型调用及同步，首次编译在统计前完成。报告的动作误差是离线筛选指标，真机成功率需采集真实执行结果。
++
++## WebSocket 推理
++
++```bash
++bash scripts/mlr_vla/serve.sh --env /path/server.env --checkpoint /path/to/mlr/checkpoint
++```
++
++部署默认读取候选 checkpoint 保存的 V2 归一化资产，保持 V2 policy transforms 以及状态、prompt 和动作约定。服务监听默认 `127.0.0.1:8000`，可由已授权的操作者在安全网络内配置 `POLICY_HOST` 与 `POLICY_PORT`。推理阶段的模型配置关闭光照增强，且官方采样路径调用 `train=False`。用上述离线命令检查动作形状、有限值、范围和延迟，然后再按 V2 原来的部署流程测试 WebSocket。
++
++真机试验前由现场人员检查双臂工作区和安全装置，核对相机顺序、动作坐标、夹爪语义和急停。评估时按视频动作单独记录抓取、对准、插入和释放后的保持结果。脚本中的 dry-run 仅处理录制输入。
+diff --git a/docs/MLR_VLA_METHOD.md b/docs/MLR_VLA_METHOD.md
+new file mode 100644
+index 0000000..ffd5655
+--- /dev/null
++++ b/docs/MLR_VLA_METHOD.md
+@@ -0,0 +1,45 @@
++# 面向双臂精密操作的多维光照鲁棒性后训练方法
++
++MLR-VLA（Multi-dimensional Lighting-Robust Post-training for Vision-Language-Action Models）用于 X-Trainer 双臂插接。视频中左臂先抓起蓝色套筒，右臂随后抓起橙黄色插杆。两臂空中对准，插入后右爪松开，左爪继续持住组合件。照明变化可能同时影响套口边界、插杆颜色和夹爪轮廓。实验要验证已有任务策略能否保留正常光照表现，并在多种光照变化下减少插接失败。
++
++![整体方法流程](../outputs/figures/method_pipeline.svg)
++
++## 参考方法与项目差异
++
++ChromaGuard 将 hue 置零，在保留颜色线索的条件下采样饱和度、HSV Value、对比度和锐度扰动。论文在真实操作上分析颜色线索丢失，并对增强参数做消融。本文借鉴固定色相的思想，以实际 V2 30K 权重为起点，采用 OpenPI JAX、相机协同增强和真实插接任务。默认范围、Gamma、色温、空间扰动及复合策略为本项目设计。论文的成功率属于原论文实验。 [ChromaGuard 第 3.3 节、第 5 节和附录 C、G](https://arxiv.org/html/2607.14698v2)
++
++![官方与 MLR-VLA 预处理对比](../outputs/figures/training_comparison.svg)
++
++## 多维建模
++
++| 分支 | 初始概率 | 实现 |
++|---|---:|---|
++| 正常 | 30% | 保持拍摄光照，可按配置保留官方几何增强 |
++| 强度与外观 | 30% | 固定色相，改变 S、V、对比度和锐度。V 缩放与 Gamma 二选一 |
++| 色温 | 15% | 2700–9000 K，使用相对参考色温的线性 sRGB 通道增益 |
++| 空间光照 | 15% | 在渐变、软边局部阴影、平滑高光、暗光与成像噪声中采样一个 |
++| 复合 | 10% | 选择强度、色温、空间扰动中的两种，并降低叠加强度 |
++
++根据 Kang 等人提出的黑体轨迹 xy 近似计算白点，转换成线性 sRGB 后保存为查找表。算子用 JAX 插值，根据目标与参考白点之比计算增益，并做亮度归一。标称 6500 K 可改成 V2 采集时的参考色温。默认使用部分色温增益以保留颜色辨识度。 [Planckian Jitter](https://github.com/TheZino/PlanckianJitter) · [Kang 等人方法和公开公式](https://colour.readthedocs.io/en/latest/generated/colour.temperature.CCT_to_xy_Kang2002.html)
++
++模型输入的 RGB 值由 `[-1,1]` 转到 `[0,1]` 进行处理。非正常样本检查有限值、均值和临界像素比例。严重退化时先混合回原图，仍不达标则回退。均值和饱和比例无法确认销孔局部可辨识度，因此试训前需人工看实际模型分辨率下的示范帧。
++
++![增强分支](../outputs/figures/lighting_dimensions.svg)
++
++## 多相机协同
++
++同一个样本共享类别、全局强度、目标色温、空间强度与复合类型。每路视角独立采样曝光响应、噪声键、阴影和高光中心及小角度偏移。相机键、缺失相机 mask、机器人状态、语言 token 和示教动作沿用 V2。二维扰动近似图像成像变化，跨相机阴影位置依赖各自的二维坐标。
++
++![多相机机制](../outputs/figures/multiview_mechanism.svg)
++
++![代码生成的增强样例](../outputs/augmentation_samples/camera_01_comparison.png)
++
++![共享色温与独立阴影位置](../outputs/augmentation_samples/multiview.png)
++
++## Flow Matching 后训练和验证
++
++官方 π0.5 以噪声和动作的时间插值为模型输入，以噪声减动作作为流场目标。MLR-VLA 在视觉预处理阶段更换训练图像分布，复用原来的动作噪声、时间采样、Action Expert、SigLIP、Gemma 和去噪动作生成。全量加载 V2 30K 参数，初始化新的 AdamW 优化器，继承 V2 的 EMA 与动作接口。 [官方 OpenPI](https://github.com/Physical-Intelligence/openpi)
++
++离线评估固定轨迹、光照设置和每帧推理噪声，同时计算真实动作误差和相对正常输入的动作偏差。候选模型先通过正常光照误差门槛，再按扰动平均 MAE 排序。后续真机试验在正常、低照度、高照度、侧光、暖光、冷光和复合场景下配对测试 V2 和候选模型，分别记录抓取失败、对准失败、插入失败和实际成功次数。当前样例来自合成 RGB，真实训练、光照鲁棒性指标和真机成功率待验证。
++
++![服务器训练和验证流程](../outputs/figures/server_workflow.svg)
+diff --git a/docs/SERVER_MIGRATION.md b/docs/SERVER_MIGRATION.md
+new file mode 100644
+index 0000000..8892c8b
+--- /dev/null
++++ b/docs/SERVER_MIGRATION.md
+@@ -0,0 +1,24 @@
++# 迁移到现有 V2 OpenPI
++
++## 源码版本
++
++官方源码提交为 `215abfb217dbac7d5f1273282331b9b1866c0479`。当前工程从该提交的官方 GitHub 源码归档导入本地 `feature/mlr-vla` 分支，因 Git HTTPS 网络连接失败采用归档恢复方式。记录了 ALOHA、LIBERO 子模块精确版本和独立归档地址，见 `configs/mlr_vla/upstream.json`。两者属于官方示例，MLR-VLA 的训练依赖 V2 自身 LeRobot 工程。在有 GitHub 访问的机器上，可在真正的官方克隆中使用 `git submodule update --init --recursive` 恢复，也可从清单对应快照恢复到第三方目录。
++
++## 应用迁移包
++
++在服务器已有 V2 Git 工作区的干净实验分支操作。把迁移包解到仓库外，保留 V2 自定义相机、动作、数据转换和策略客户端。
++
++```bash
++git status --short
++git switch -c feature/mlr-vla
++bash /path/to/migration/scripts/mlr_vla/check_compatibility.sh /path/to/migration/patches/mlr_vla.patch
++git apply /path/to/migration/patches/mlr_vla.patch
++```
++
++兼容检查先执行 `git apply --check`。所需代码包括独立 `light_aug.py`、`Pi0Config` 字段、NNX 模型的静态配置传递、预处理的批量多相机调用、V2 配置派生及本地数据根目录。如果已有代码冲突，复制独立增强模块，参考 patch 手工合入最小调用改动。对依赖版本、`Pi0.compute_loss`、实际数据工厂和 Orbax checkpoint 管理做对应适配。不要整文件覆盖自定义 V2 文件。
++
++在官方源码快照运行时，需先迁移真实 V2 TrainConfig 与对应的自定义 transforms。现有 V2 工程通常可直接使用原有注册名。标准 DataConfigFactory 必须保留 `base_config.dataset_root` 并将其传到实际 LeRobot dataset metadata 和 dataset 构造器；预检会检查这一点。基线权重加载只接受完整且形状兼容的参数树。LoRA 版本或来源不清楚的权重不能通过本配置直接迁移。
++
++## 依赖与回归
++
++保留官方 `uv.lock` 和现有服务器 JAX/GPU 环境。检查 Python 3.11、JAX 0.5.3、Flax 0.10.2、Orbax 0.11.13 与服务器 V2 版本的差异。最好先在 V2 原始配置验证正常录制观测，再运行新增的本地测试并在真实 V2 输入上试训。验证 WS 客户端看到的相机键、state、action chunk 和语义。
+diff --git a/docs/TRAINING_GUIDE.md b/docs/TRAINING_GUIDE.md
+new file mode 100644
+index 0000000..1ec096c
+--- /dev/null
++++ b/docs/TRAINING_GUIDE.md
+@@ -0,0 +1,60 @@
++# 智算平台训练指南
++
++## 准备工程与输入
++
++1. 上传完整源码包，或按照 [迁移指南](SERVER_MIGRATION.md) 在已有 V2 工程中检查并应用 patch。官方快照本身不包含 X-Trainer V2 的任务专用配置。
++2. 在 Linux 智算实例上使用已能运行 V2 的 OpenPI JAX 环境。已有环境不在 `.venv` 时，在当前 shell 导出 `MLR_PYTHON=/绝对路径/bin/python`。确认该 Python 能读到当前项目的 `src` 和 V2 的依赖。
++3. 确认 `OUTPUT_DIR` 是有空间的可写持久化挂载盘。检查训练资源和平台到期时间。默认预检要求 200 GiB 可用，按所需 checkpoint 大小、数据空间与保留计划调整配置。
++
++```bash
++cp configs/mlr_vla/server.env.example configs/mlr_vla/server.env
++```
++
++| 设置 | 填什么 |
++|---|---|
++| `V2_CONFIG_NAME` | 已在原工程注册的 V2 TrainConfig 名 |
++| `V2_CHECKPOINT_DIR` | V2 步目录 `…/30000`，里面有 OpenPI JAX `params/` |
++| `DATASET_DIR` | 原始 V2 LeRobot 数据的准确根目录，含 `meta/info.json`、`data/` 和所需视频 |
++| `ASSETS_DIR` | 包含 `<V2 asset_id>/norm_stats.json` 的上一级目录，通常可用 V2 checkpoint 的 `assets/` |
++| `OUTPUT_DIR` | 已存在的可写持久化目录 |
++| `RUN_NAME` | 可区分实验的目录名 |
++| `VALIDATION_MANIFEST` | 固定验证轨迹清单，格式见 [部署指南](DEPLOYMENT_GUIDE.md) |
++
++原始 TrainConfig 决定模型版本、任务数据变换和归一化资产 ID。预检验证数据目录、规范化字段及 GPU 后端。实际权重结构和形状由试训加载时验证。用训练日志和文件来源核对权重确为 V2 30K。目录名 `30000` 只能核对步目录约定。
++
++## 实际数据检查、短测和正式训练
++
++```bash
++bash scripts/mlr_vla/preflight.sh
++python scripts/mlr_vla/visualize_augmentations.py \
++  --input /path/to/authorized_base_rgb.png \
++  --input /path/to/authorized_left_rgb.png \
++  --input /path/to/authorized_right_rgb.png \
++  --output /persistent/path/augmentation_review --seed 42
++
++bash scripts/mlr_vla/smoke_test.sh
++bash scripts/mlr_vla/train.sh
++```
++
++用既有环境 Python 启动可视化前，设置 `PYTHONPATH="$PWD/src:$PWD/packages/openpi-client/src"`。检查不同视角下蓝色套筒开口、橙黄色插杆和夹爪边缘仍可辨识。短测默认 75 次更新，保存到独立的 `<RUN_NAME>.smoke` 目录。观察真实数据 batch、有限的 loss/梯度指标、GPU 占用和同目录下的 checkpoint 项。正式训练重新从 V2 30K 权重开始，使用 BF16、4 卡 FSDP、全局 batch 32，默认 6,000 次更新。配置规定每 500 更新保存并保留 1,000 的倍数及最后一个 checkpoint。
++
++真实数据增强检查通过后，可以在平台允许的后台任务方式或现有 `tmux` 中启动完整流程。训练脚本会持久化日志，命令可在终端断开后由后台进程继续运行。
++
++```bash
++nohup bash scripts/mlr_vla/run_pipeline.sh --env /absolute/path/server.env \
++  > /persistent/path/pipeline.log 2>&1 < /dev/null &
++```
++
++在已有试训结果的同名目录，直接使用 `train.sh` 启动正式训练。整条 pipeline 会重新调用短测，且同名阶段目录会防止覆盖。训练与短测的日志位于 `OUTPUT_DIR/logs/`。候选 checkpoint 位于 `OUTPUT_DIR/checkpoints/pi05_v2_30k_mlr_vla/RUN_NAME/`。平台接近到期时以已写完的 Orbax checkpoint 为准，预留离线验证和导出时间。
++
++## 恢复、评估和部署
++
++```bash
++bash scripts/mlr_vla/resume.sh --env /absolute/path/server.env
++bash scripts/mlr_vla/evaluate.sh --env /absolute/path/server.env
++bash scripts/mlr_vla/serve.sh --env /absolute/path/server.env
++```
++
++恢复会校验上次保存的路径、模型配置、训练超参数、照明配置和两份数据资产摘要，使用最新已完成的 OpenPI checkpoint 及其优化器状态。复用内部训练步数作为 PRNG 步索引，数据 loader 会重新构造，恢复后样本序列可能不同。没有完成的 checkpoint 时，使用不同 RUN_NAME 从 V2 重新开始。正常运行期间可用另一个终端查看持久化日志和 NVIDIA 资源。
++
++`evaluation/<RUN_NAME>/robustness.json` 记录 V2 和候选 checkpoint 的动作误差与延迟。`best_checkpoint.json` 给出通过正常光照门槛的候选及部署命令。若更改总训练步数或照明配方，请使用新实验，重设学习率前先确定是否需要新调度器及优化器。 [真机部署兼容与 dry-run](DEPLOYMENT_GUIDE.md)
+diff --git a/scripts/mlr_vla/build_distribution.py b/scripts/mlr_vla/build_distribution.py
+new file mode 100644
+index 0000000..404c846
+--- /dev/null
++++ b/scripts/mlr_vla/build_distribution.py
+@@ -0,0 +1,155 @@
++"""Build and verify the two MLR-VLA distributions from the local source checkout."""
++
++import argparse
++import ast
++import hashlib
++import io
++from pathlib import Path, PurePosixPath
++import subprocess
++import sys
++import tarfile
++import tempfile
++import zipfile
++
++ROOT = Path(__file__).resolve().parents[2]
++PATCH = "patches/mlr_vla.patch"
++DOCS = ("MLR_VLA_METHOD.md", "TRAINING_GUIDE.md", "DEPLOYMENT_GUIDE.md", "SERVER_MIGRATION.md")
++UPSTREAM_CHANGES = (
++    "scripts/train.py", "src/openpi/models/model.py", "src/openpi/models/pi0.py",
++    "src/openpi/models/pi0_config.py", "src/openpi/training/config.py", "src/openpi/training/data_loader.py",
++)
++
++
++def git(*args, cwd=ROOT):
++    return subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=cwd, capture_output=True, check=True).stdout
++
++
++def project_text_files():
++    files = {
++        "README_MLR_VLA.md", "CHANGELOG_MLR_VLA.md", "src/openpi/models/light_aug.py",
++        "src/openpi/training/mlr_vla.py", *(f"docs/{name}" for name in DOCS),
++    }
++    for directory in ("scripts/mlr_vla", "tests/mlr_vla", "configs/mlr_vla"):
++        files.update(
++            path.relative_to(ROOT).as_posix() for path in (ROOT / directory).iterdir()
++            if path.is_file() and path.suffix in (".py", ".sh", ".yaml", ".json", ".example")
++        )
++    return files
++
++
++def archive(path, prefix, names):
++    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
++        for name in sorted(names):
++            package.write(ROOT / name, f"{prefix}/{name}")
++    with zipfile.ZipFile(path) as package:
++        if package.testzip() is not None:
++            raise RuntimeError(f"Archive CRC failure in {path}")
++        if set(package.namelist()) != {f"{prefix}/{name}" for name in names}:
++            raise RuntimeError(f"Archive inclusion mismatch in {path}")
++        for item in package.namelist():
++            parts = PurePosixPath(item).parts
++            if any(part in (".git", ".venv", "__pycache__") for part in parts) or item.endswith(".pem"):
++                raise RuntimeError(f"Unexpected archive input {item}")
++    print(f"{path} | {len(names)} files | SHA256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
++
++
++def verify_roundtrip(full, migration, text):
++    parent = ROOT.parent.resolve()
++    with tempfile.TemporaryDirectory(prefix=".verify-mlr-", dir=parent) as directory:
++        tmp = Path(directory).resolve()
++        if not tmp.is_relative_to(parent):
++            raise RuntimeError("Verification directory escaped the workspace")
++        with zipfile.ZipFile(full) as package:
++            package.extractall(tmp)
++        local = tmp / "openpi-mlr-vla"
++        subprocess.run(
++            [sys.executable, "-m", "compileall", "-q", str(local / "scripts" / "mlr_vla")], check=True,
++        )
++        with zipfile.ZipFile(migration) as package:
++            package.extractall(tmp)
++        # Use the pristine imported upstream tree from the Git baseline, then test application.
++        upstream = tmp / "upstream"
++        upstream.mkdir()
++        tree = git("archive", "--format=tar", "HEAD")
++        with tarfile.open(fileobj=io.BytesIO(tree)) as pristine:
++            pristine.extractall(upstream, filter="data")
++        migrated = tmp / "openpi-mlr-vla-patch" / PATCH
++        git("apply", "--check", str(migrated), cwd=upstream)
++        git("apply", str(migrated), cwd=upstream)
++        for name in (*UPSTREAM_CHANGES, *text):
++            if (upstream / name).read_bytes() != (ROOT / name).read_bytes():
++                raise RuntimeError(f"Applied patch differs from delivered workspace file: {name}")
++    print("Both ZIPs extracted, and the migration patch applied byte-for-byte to the pristine source tree.")
++
++
++def verify_model_invariants():
++    path = "src/openpi/models/pi0.py"
++    before = ast.parse(git("show", f"HEAD:{path}"))
++    after = ast.parse((ROOT / path).read_bytes())
++
++    def method(tree, name):
++        model = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Pi0")
++        return next(node for node in model.body if isinstance(node, ast.FunctionDef) and node.name == name)
++
++    old_loss, new_loss = method(before, "compute_loss"), method(after, "compute_loss")
++    for node in ast.walk(new_loss):
++        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "preprocess_observation":
++            node.keywords = [kw for kw in node.keywords if kw.arg != "lighting_aug"]
++    if ast.dump(old_loss) != ast.dump(new_loss):
++        raise RuntimeError("Unexpected semantic change to the original Flow Matching compute_loss method")
++    if ast.dump(method(before, "sample_actions")) != ast.dump(method(after, "sample_actions")):
++        raise RuntimeError("Unexpected change to original sample_actions")
++    old_init, new_init = method(before, "__init__"), method(after, "__init__")
++    new_init.body = [
++        statement for statement in new_init.body if not (
++            isinstance(statement, ast.Assign) and len(statement.targets) == 1
++            and ast.unparse(statement.targets[0]) == "self.lighting_aug"
++            and ast.unparse(statement.value) == "config.lighting_aug"
++        )
++    ]
++    if ast.dump(old_init) != ast.dump(new_init):
++        raise RuntimeError("Unexpected change to the original Pi0 module initialization")
++    if git("diff", "HEAD", "--", "uv.lock", "pyproject.toml"):
++        raise RuntimeError("Upstream dependency files changed")
++    return (
++        "PASS: compute_loss AST differs only by lighting_aug at preprocessing.\n"
++        "PASS: sample_actions AST is identical to the source import.\n"
++        "PASS: Pi0 initialization AST differs only by assigning the static lighting config.\n"
++        "PASS: uv.lock and pyproject.toml are identical to the source import.\n"
++    )
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--output", type=Path, default=ROOT.parent)
++    args = parser.parse_args()
++    report = ROOT / "outputs" / "test_reports" / "upstream_invariants.txt"
++    report.parent.mkdir(parents=True, exist_ok=True)
++    report.write_text(verify_model_invariants(), encoding="utf-8")
++    texts = project_text_files()
++    git("add", "-N", "--", *sorted(texts))
++    diff = git("diff", "--binary", "--no-ext-diff", "HEAD", "--", *UPSTREAM_CHANGES, *sorted(texts))
++    if not diff or b"diff --git" not in diff:
++        raise RuntimeError("Empty MLR-VLA patch")
++    (ROOT / PATCH).parent.mkdir(exist_ok=True)
++    (ROOT / PATCH).write_bytes(diff)
++    (ROOT / "patches" / "changed_files.txt").write_bytes(
++        git("diff", "--name-status", "HEAD", "--", *UPSTREAM_CHANGES, *sorted(texts))
++    )
++    sources = set(filter(None, git("ls-tree", "-r", "-z", "--name-only", "HEAD").decode("utf-8").split("\0")))
++    artifacts = {
++        file.relative_to(ROOT).as_posix() for folder in ("augmentation_samples", "figures", "test_reports")
++        for file in (ROOT / "outputs" / folder).glob("*")
++        if file.is_file() and file.suffix in (".png", ".json", ".svg", ".txt")
++    }
++    shared = texts | {PATCH, "patches/changed_files.txt", "FINAL_STATUS.md"}
++    output = args.output.resolve()
++    output.mkdir(parents=True, exist_ok=True)
++    full, migration = (output / f"openpi-mlr-vla-{kind}.zip" for kind in ("full", "patch"))
++    archive(full, "openpi-mlr-vla", sources | shared | artifacts)
++    archive(migration, "openpi-mlr-vla-patch", shared)
++    verify_roundtrip(full, migration, texts)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/mlr_vla/check_compatibility.sh b/scripts/mlr_vla/check_compatibility.sh
+new file mode 100644
+index 0000000..540c647
+--- /dev/null
++++ b/scripts/mlr_vla/check_compatibility.sh
+@@ -0,0 +1,12 @@
++#!/usr/bin/env bash
++set -euo pipefail
++if [[ "$#" != 1 ]]; then
++    printf '%s\n' 'Usage: bash check_compatibility.sh /path/to/mlr_vla.patch (run from OpenPI repository root)' >&2
++    exit 2
++fi
++patch="$(realpath -- "$1")"
++git rev-parse --show-toplevel
++git rev-parse HEAD
++git status --short
++git apply --check "$patch"
++printf '%s\n' 'Patch can apply cleanly. Verify V2-specific transforms and runtime before training.'
+diff --git a/scripts/mlr_vla/common.sh b/scripts/mlr_vla/common.sh
+new file mode 100644
+index 0000000..5df65a6
+--- /dev/null
++++ b/scripts/mlr_vla/common.sh
+@@ -0,0 +1,14 @@
++#!/usr/bin/env bash
++set -euo pipefail
++mlr_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
++cd -- "$mlr_root"
++export PYTHONPATH="$mlr_root/src:$mlr_root/packages/openpi-client/src${PYTHONPATH:+:$PYTHONPATH}"
++if [[ -n "${MLR_PYTHON:-}" ]]; then
++    mlr_python=("$MLR_PYTHON")
++elif [[ -x .venv/bin/python ]]; then
++    mlr_python=(.venv/bin/python)
++elif command -v uv >/dev/null; then
++    mlr_python=(uv run --no-sync python)
++else
++    mlr_python=(python3)
++fi
+diff --git a/scripts/mlr_vla/evaluate.sh b/scripts/mlr_vla/evaluate.sh
+new file mode 100644
+index 0000000..563b47e
+--- /dev/null
++++ b/scripts/mlr_vla/evaluate.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
++exec "${mlr_python[@]}" scripts/mlr_vla/evaluate_robustness.py "$@"
+diff --git a/scripts/mlr_vla/evaluate_robustness.py b/scripts/mlr_vla/evaluate_robustness.py
+new file mode 100644
+index 0000000..75d902f
+--- /dev/null
++++ b/scripts/mlr_vla/evaluate_robustness.py
+@@ -0,0 +1,236 @@
++"""Evaluate V2 and MLR-VLA on recorded V2 policy inputs and action targets."""
++
++import argparse
++import dataclasses
++import gc
++import json
++from pathlib import Path
++import time
++
++import numpy as np
++
++import settings
++
++CONDITIONS = ("normal", "low", "high", "warm", "cold", "directional", "shadow", "highlight", "compound")
++
++
++def perturb(image, condition, config):
++    """Deterministic RGB transformations shared by validation and visualization."""
++    from openpi.models import light_aug as light
++
++    options = {
++        "normal": lambda x: x,
++        "low": lambda x: light.rgb_exposure(x, config["low_gain"]),
++        "high": lambda x: light.rgb_exposure(x, config["high_gain"]),
++        "warm": lambda x: light.apply_color_temperature(
++            x, config["warm_kelvin"], config["reference_kelvin"], config["temperature_strength"],
++        ),
++        "cold": lambda x: light.apply_color_temperature(
++            x, config["cold_kelvin"], config["reference_kelvin"], config["temperature_strength"],
++        ),
++        "directional": lambda x: light.apply_directional_lighting(
++            x, config["direction_degrees"], config["direction_gain"],
++        ),
++        "shadow": lambda x: light.apply_shadow(
++            x, config["shadow_center"], config["shadow_degrees"], config["shadow_opacity"], config["shadow_softness"],
++        ),
++        "highlight": lambda x: light.apply_highlight(
++            x, config["highlight_center"], config["highlight_strength"], config["highlight_radius"],
++        ),
++        "compound": lambda x: light.apply_color_temperature(
++            light.rgb_exposure(x, config["compound_gain"]), config["compound_kelvin"],
++            config["reference_kelvin"], config["temperature_strength"],
++        ),
++    }
++    return options[condition](image)
++
++
++def parse_manifest(path, *, allow_training_overlap=False):
++    manifest = json.loads(path.read_text(encoding="utf-8"))
++    split = manifest.get("split")
++    if split not in ("held_out", "training_overlap"):
++        raise ValueError("Manifest split must declare held_out or training_overlap")
++    if split != "held_out" and not allow_training_overlap:
++        raise ValueError("An overlapping split requires --allow-training-overlap and is reported as such")
++    keys = manifest.get("camera_keys")
++    if not isinstance(keys, list) or not keys or not all(isinstance(key, str) and key for key in keys):
++        raise ValueError("camera_keys must list the original V2 policy image keys")
++    if len(set(keys)) != len(keys) or manifest.get("ground_truth_units") != "v2_policy_output":
++        raise ValueError("Camera keys must be unique and ground_truth_units must be v2_policy_output")
++    trajectories = manifest.get("trajectories")
++    if not isinstance(trajectories, list) or not trajectories or not all(isinstance(x, str) for x in trajectories):
++        raise ValueError("Manifest must list recorded NPZ trajectories")
++    paths = tuple((path.parent / name).resolve() for name in trajectories)
++    if len(set(paths)) != len(paths) or not all(item.is_file() for item in paths):
++        raise FileNotFoundError("Trajectory list contains duplicates or missing files")
++    return split, keys, paths
++
++
++def read_samples(trajectory, camera_keys):
++    with np.load(trajectory, allow_pickle=False) as record:
++        targets = record["gt_actions"]
++        if targets.ndim != 3 or min(targets.shape) == 0 or not np.isfinite(targets).all():
++            raise ValueError(f"gt_actions must be finite [T,horizon,action_dim]: {trajectory}")
++        mask = record["action_valid"] if "action_valid" in record else np.ones(targets.shape[:2], dtype=bool)
++        if mask.dtype != np.bool_ or mask.shape != targets.shape[:2] or not mask.any(axis=1).all():
++            raise ValueError(f"action_valid must be [T,horizon] with at least one valid action per frame: {trajectory}")
++        obs = {key: record[key] for key in record.files if key not in ("gt_actions", "action_valid")}
++        for key, values in obs.items():
++            if values.ndim == 0 or len(values) != len(targets):
++                raise ValueError(f"Input {key} must have first dimension T: {trajectory}")
++            if values.dtype.kind in "fc" and not np.isfinite(values).all():
++                raise ValueError(f"Input {key} contains non-finite values: {trajectory}")
++        for key in camera_keys:
++            image = obs.get(key)
++            if image is None or image.ndim != 4 or 3 not in (image.shape[1], image.shape[-1]) or image.dtype != np.uint8:
++                raise ValueError(f"{key} must be [T,H,W,3] or [T,3,H,W] uint8 RGB: {trajectory}")
++        for index, target in enumerate(targets):
++            yield {key: values[index] for key, values in obs.items()}, target, mask[index]
++
++
++def infer_checked(policy, obs, noise, target_shape):
++    start = time.perf_counter()
++    actions = np.asarray(policy.infer(obs, noise=noise)["actions"])
++    elapsed = (time.perf_counter() - start) * 1000
++    if actions.shape != target_shape or not np.isfinite(actions).all():
++        raise ValueError(f"Invalid policy actions: shape {actions.shape}; expected finite {target_shape}")
++    return actions, elapsed
++
++
++def action_errors(prediction, target, normal_prediction, valid):
++    error = np.asarray(prediction[valid], dtype=np.float64) - target[valid]
++    deviation = np.asarray(prediction[valid], dtype=np.float64) - normal_prediction[valid]
++    return np.array([np.abs(error).sum(), (error**2).sum(), np.abs(deviation).sum(), error.size])
++
++
++def evaluate(policy, trajectories, camera_keys, config, noise_shape):
++    import jax
++    import jax.numpy as jnp
++
++    totals = {name: np.zeros(4) for name in CONDITIONS}
++    timings = {name: [] for name in CONDITIONS}
++    rng = np.random.default_rng(config["seed"])
++    transforms = {name: jax.jit(lambda x, condition=name: perturb(x, condition, config)) for name in CONDITIONS[1:]}
++    for trajectory in trajectories:
++        for obs, target, valid in read_samples(trajectory, camera_keys):
++            noise = rng.standard_normal(noise_shape, dtype=np.float32)
++            if not timings["normal"]:
++                infer_checked(policy, obs, noise, target.shape)  # Exclude the first compilation from latency.
++            normal, elapsed = infer_checked(policy, obs, noise, target.shape)
++            totals["normal"] += action_errors(normal, target, normal, valid)
++            timings["normal"].append(elapsed)
++            for name, transform in transforms.items():
++                altered = dict(obs)
++                for key in camera_keys:
++                    img = obs[key]
++                    channel_first = img.shape[-1] != 3
++                    hwc = np.moveaxis(img, 0, -1) if channel_first else img
++                    output = transform(jnp.asarray(hwc, jnp.float32) / 255)
++                    rgb = np.asarray(jnp.rint(255 * jnp.clip(output, 0, 1)), dtype=np.uint8)
++                    altered[key] = np.moveaxis(rgb, -1, 0) if channel_first else rgb
++                actions, elapsed = infer_checked(policy, altered, noise, target.shape)
++                totals[name] += action_errors(actions, target, normal, valid)
++                timings[name].append(elapsed)
++    return {
++        name: {"mae": float(a / n), "rmse": float(np.sqrt(s / n)), "consistency_mae": float(d / n),
++               "frames": len(timings[name]), "latency_ms_mean": float(np.mean(timings[name])),
++               "latency_ms_p95": float(np.percentile(timings[name], 95))}
++        for name, (a, s, d, n) in totals.items()
++    }
++
++
++def select_candidate(baseline, candidates, relative_limit, absolute_slack):
++    normal = baseline["normal"]["mae"]
++    limit = normal + max(normal * relative_limit, absolute_slack)
++    eligible = [path for path in candidates if candidates[path]["normal"]["mae"] <= limit]
++    return min(eligible, key=lambda path: (
++        np.mean([candidates[path][name]["mae"] for name in CONDITIONS[1:]]),
++        candidates[path]["normal"]["mae"], path,
++    ), default=None)
++
++
++def main(argv=None):
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("--env", type=Path)
++    cli.add_argument("--manifest", type=Path)
++    cli.add_argument("--checkpoint", action="append", type=Path)
++    cli.add_argument("--evaluation", type=Path, default=settings.CONFIG_DIR / "evaluation_config.yaml")
++    cli.add_argument("--allow-training-overlap", action="store_true")
++    cli.add_argument("--dry-run", action="store_true", help="One offline inference, with no robot connection")
++    args = cli.parse_args(argv)
++    try:
++        env = settings.read_env(args.env)
++        manifest = args.manifest or env.get("VALIDATION_MANIFEST")
++        if not manifest:
++            raise ValueError("Set VALIDATION_MANIFEST or pass --manifest")
++        split, cameras, trajectories = parse_manifest(Path(manifest), allow_training_overlap=args.allow_training_overlap)
++        for trajectory in trajectories:
++            for _ in read_samples(trajectory, cameras):
++                pass
++
++        import jax
++        from openpi.policies import policy_config
++        from openpi.training import config
++        from openpi.training.mlr_vla import CONFIG_NAME
++
++        original = config.get_config(settings.v2_config_name(env))
++        baseline_checkpoint = settings.baseline_checkpoint(env) if not args.dry_run or not args.checkpoint else None
++        asset_root = settings.existing_dir(env["ASSETS_DIR"], "ASSETS_DIR")
++        factory = dataclasses.replace(
++            original.data, assets=dataclasses.replace(original.data.assets, assets_dir=str(asset_root)),
++        )
++        policy_spec = dataclasses.replace(original, model=dataclasses.replace(original.model, lighting_aug=None), data=factory)
++        norm_stats = policy_spec.data.create(policy_spec.assets_dirs, policy_spec.model).norm_stats
++        if not norm_stats or not {"state", "actions"} <= norm_stats.keys():
++            raise ValueError("Missing V2 state/action normalization under ASSETS_DIR")
++        noise_shape = (original.model.action_horizon, original.model.action_dim)
++        if args.dry_run:
++            files = args.checkpoint or [baseline_checkpoint]
++            if len(files) != 1:
++                raise ValueError("--dry-run accepts just one checkpoint")
++            policy = policy_config.create_trained_policy(
++                policy_spec, settings.checkpoint_dir(files[0]), norm_stats=norm_stats,
++            )
++            obs, target, _ = next(read_samples(trajectories[0], cameras))
++            actions, elapsed = infer_checked(policy, obs, np.zeros(noise_shape, np.float32), target.shape)
++            print(json.dumps({"shape": list(actions.shape), "min": float(actions.min()),
++                              "max": float(actions.max()), "latency_ms": elapsed, "robot_commands": 0}))
++            return
++        output = settings.run_output(env)
++        run_checkpoints = output.parent.parent / "checkpoints" / CONFIG_NAME / settings.run_name(env)
++        candidates = args.checkpoint or sorted(
++            (x for x in run_checkpoints.iterdir() if x.name.isdecimal() and (x / "params").is_dir()),
++            key=lambda x: int(x.name),
++        )
++        if not candidates:
++            raise ValueError("No MLR-VLA checkpoints found")
++        candidates = [settings.checkpoint_dir(path) for path in candidates]
++        if baseline_checkpoint in candidates or len(set(candidates)) != len(candidates):
++            raise ValueError("Candidates must be unique and exclude the separately evaluated V2 baseline")
++        experiment = settings.read_yaml(args.evaluation)
++        results = {}
++        for path in (baseline_checkpoint, *candidates):
++            print(f"Evaluating {path}", flush=True)
++            policy = policy_config.create_trained_policy(policy_spec, path, norm_stats=norm_stats)
++            results[str(path)] = evaluate(policy, trajectories, cameras, experiment, noise_shape)
++            del policy
++            gc.collect()
++            jax.clear_caches()
++        baseline = results.pop(str(baseline_checkpoint))
++        best = select_candidate(
++            baseline, results, experiment["normal_mae_relative_limit"], experiment["normal_mae_absolute_slack"],
++        )
++        settings.write_json(output / "robustness.json", {
++            "split": split, "manifest": str(manifest), "ground_truth_units": "v2_policy_output",
++            "lighting": experiment, "baseline": baseline, "candidates": results,
++        })
++        settings.write_json(output / "best_checkpoint.json", {
++            "checkpoint": best, "split": split, "deploy_command": "bash scripts/mlr_vla/serve.sh" if best else None,
++        })
++        print(f"Offline results: {output}")
++    except (ValueError, OSError, KeyError, ImportError, RuntimeError, TypeError) as error:
++        cli.exit(1, f"MLR-VLA evaluate: {error}\n")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/mlr_vla/preflight.sh b/scripts/mlr_vla/preflight.sh
+new file mode 100644
+index 0000000..4fd8a3c
+--- /dev/null
++++ b/scripts/mlr_vla/preflight.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
++exec "${mlr_python[@]}" scripts/mlr_vla/run.py "$@" preflight
+diff --git a/scripts/mlr_vla/render_method_figures.py b/scripts/mlr_vla/render_method_figures.py
+new file mode 100644
+index 0000000..231e6da
+--- /dev/null
++++ b/scripts/mlr_vla/render_method_figures.py
+@@ -0,0 +1,106 @@
++"""Generate editable SVG flow diagrams for the course presentation."""
++
++from html import escape
++from pathlib import Path
++
++OUT = Path(__file__).resolve().parents[2] / "outputs" / "figures"
++DIAGRAMS = {
++    "method_pipeline": (
++        "MLR-VLA | Training pipeline",
++        "X-Trainer bimanual peg-and-socket task",
++        (("V2 30K checkpoint", "Reuse robot-specific weights", "Warm-start a fresh optimizer"),
++         ("Demonstration observations", "RGB views + state + instruction", "Retain V2 normalization"),
++         ("Lighting augmentation", "Sample one scene per item", "Apply camera-specific responses"),
++         ("Pi 0.5 full fine-tuning", "Original flow-matching objective", "Action supervision unchanged"),
++         ("Offline comparison", "Fixed noise and matching trajectories", "Normal and perturbed action error"),
++         ("Policy checkpoint", "Existing V2 WebSocket interface", "Physical trials require on-site evaluation")),
++    ),
++    "training_comparison": (
++        "OpenPI and MLR-VLA | Training inputs",
++        "Both paths lead to the same Pi 0.5 action model",
++        (("OpenPI", "Resize and optional geometry", "Default ColorJitter"),
++         ("MLR-VLA", "Resize and optional geometry", "Scene-coherent lighting mixture"),
++         ("Shared objective", "Sample action noise and time", "Regress the flow-matching target"),
++         ("Shared inference", "Deterministic image preprocessing", "Generate action chunks")),
++    ),
++    "lighting_dimensions": (
++        "MLR-VLA | Lighting mixture",
++        "One category per sample; probabilities are the initial experimental settings",
++        (("30% | Normal", "Keep lighting as recorded", "Optional geometry still applies"),
++         ("30% | Intensity", "Fixed hue; saturation and contrast", "Sharpness plus value or gamma"),
++         ("15% | Temperature", "2700–9000 K Planckian illuminant", "Reference-relative linear RGB"),
++         ("15% | Spatial", "Direction, shadow, highlight or", "darkening with sensor noise"),
++         ("10% | Compound", "Apply two lighting categories", "Attenuate both perturbations"),
++         ("Pixel quality", "Check finite values and clipping", "Blend once, then preserve original")),
++    ),
++    "multiview_mechanism": (
++        "MLR-VLA | Multi-camera augmentation",
++        "Scene parameters are shared explicitly; view responses are sampled independently",
++        (("Sample PRNG", "Independent scene per batch item", "Step-dependent training RNG"),
++         ("Shared scene", "Category, intensity, temperature", "Spatial and compound selection"),
++         ("Base camera", "Independent exposure response", "Independent shadow/highlight center"),
++         ("Left wrist", "Independent exposure response", "Independent noise key"),
++         ("Right wrist", "Independent exposure response", "Invalid camera entries are preserved")),
++    ),
++    "server_workflow": (
++        "MLR-VLA | Server validation workflow",
++        "Planned server stages | GPU training and physical experiments pending",
++        (("Preflight", "Resolve V2 config and metadata", "Check JAX, GPUs and persistent disk"),
++         ("Smoke run", "75 updates with real V2 inputs", "Validate weight load and checkpoint"),
++         ("Formal run", "Fresh V2 warm start", "6,000 updates; numbered checkpoints"),
++         ("Offline evaluation", "Held-out trajectories", "Common lighting settings and noise"),
++         ("Deploy and dry-run", "Validate finite action chunks", "Use the original V2 interface"),
++         ("Physical evaluation", "Repeat lighting conditions", "Log insertion outcomes on site")),
++    ),
++}
++
++
++def render(name, title, subtitle, boxes):
++    size = 420
++    spacing = 46
++    x0, y0 = 55, 170
++    width, height = 1440, 645
++    svg = [
++        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">',
++        '<rect width="1440" height="645" fill="#edf3f7"/>',
++        '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4c7893"/></marker></defs>',
++        '<g font-family="Inter, Arial, sans-serif">',
++        f'<text x="55" y="69" fill="#142f44" font-size="42" font-weight="700">{escape(title)}</text>',
++        f'<text x="56" y="109" fill="#36596e" font-size="22">{escape(subtitle)}</text>',
++    ]
++    positions = [(x0 + i % 3 * (size + spacing), y0 + i // 3 * 218) for i in range(len(boxes))]
++    if name in ("method_pipeline", "server_workflow"):
++        for i, (x, y) in enumerate(positions[:-1]):
++            nx, ny = positions[i + 1]
++            edge = (f"M {x + size} {y + 75} H {nx - 9}" if y == ny else
++                    f"M {x + size / 2} {y + 158} V {y + 187} H {nx + size / 2} V {ny - 9}")
++            svg.append(f'<path d="{edge}" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>')
++    if name == "multiview_mechanism":
++        positions = [(55, 170), (521, 170), (55, 401), (521, 401), (987, 401)]
++        svg.extend((
++            '<path d="M 475 245 H 512" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>',
++            '<path d="M 731 325 V 390" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>',
++            '<path d="M 731 357 H 265 V 390 M 731 357 H 1197 V 390" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>',
++        ))
++    if name == "training_comparison":
++        positions = [(55, 170), (521, 170), (521, 401), (987, 401)]
++        svg.extend((
++            '<path d="M 265 325 V 363 H 731 V 390" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>',
++            '<path d="M 731 325 V 390 M 941 477 H 978" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>',
++        ))
++    for i, ((x, y), (heading, first, second)) in enumerate(zip(positions, boxes, strict=True)):
++        header = "#175e70" if i % 3 != 2 else "#23496b"
++        svg.extend([
++            f'<rect x="{x}" y="{y}" width="{size}" height="155" rx="14" fill="white" stroke="#b1c5d1" stroke-width="2"/>',
++            f'<text x="{x+24}" y="{y+48}" fill="{header}" font-size="26" font-weight="700">{escape(heading)}</text>',
++            f'<text x="{x+24}" y="{y+91}" fill="#243d4f" font-size="19">{escape(first)}</text>',
++            f'<text x="{x+24}" y="{y+120}" fill="#243d4f" font-size="19">{escape(second)}</text>',
++        ])
++    svg.extend(['<path d="M55 601 H1385" stroke="#b1c5d1"/>', '</g></svg>'])
++    (OUT / f"{name}.svg").write_text("\n".join(svg), encoding="utf-8")
++
++
++if __name__ == "__main__":
++    OUT.mkdir(parents=True, exist_ok=True)
++    for file, items in DIAGRAMS.items():
++        render(file, *items)
+diff --git a/scripts/mlr_vla/resume.sh b/scripts/mlr_vla/resume.sh
+new file mode 100644
+index 0000000..caa5cf6
+--- /dev/null
++++ b/scripts/mlr_vla/resume.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
++exec "${mlr_python[@]}" scripts/mlr_vla/run.py "$@" resume
+diff --git a/scripts/mlr_vla/run.py b/scripts/mlr_vla/run.py
+new file mode 100644
+index 0000000..19228de
+--- /dev/null
++++ b/scripts/mlr_vla/run.py
+@@ -0,0 +1,241 @@
++"""Validate V2 assets and dispatch the existing OpenPI trainer or policy server."""
++
++import argparse
++import contextlib
++import dataclasses
++import hashlib
++import json
++import logging
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++import settings
++
++
++def configs(paths, training, light, *, mode):
++    from openpi.models.light_aug import LightingAugConfig
++    from openpi.training import config
++    from openpi.training.mlr_vla import build_mlr_vla_config
++
++    original = config.get_config(paths.v2_config)
++    experiment = paths.name + ".smoke" if mode == "smoke" else paths.name
++    derived = build_mlr_vla_config(
++        original, paths.v2_checkpoint, paths.dataset, paths.assets,
++        output_dir=paths.output, exp_name=experiment, training=training,
++        lighting=LightingAugConfig(**light), resume=mode == "resume",
++        smoke_steps=training["smoke_steps"] if mode == "smoke" else None,
++    )
++    return original, derived
++
++
++def check_devices(config):
++    import jax
++
++    try:
++        devices = jax.local_devices(backend="gpu")
++    except RuntimeError as error:
++        raise RuntimeError("CUDA JAX GPU backend unavailable; use the existing server environment") from error
++    if jax.process_count() != 1 or len(devices) != config["gpus"]:
++        raise RuntimeError(f"Expected one process with {config['gpus']} GPUs, got {devices}")
++    if not all("H100" in device.device_kind for device in devices):
++        raise RuntimeError(f"Expected H100 GPUs, got {devices}")
++    return [device.device_kind for device in devices]
++
++
++def validate_resume(meta_path, manifest, checkpoint_dir):
++    if not meta_path.is_file():
++        raise FileNotFoundError(f"Run manifest needed for resume: {meta_path}")
++    if json.loads(meta_path.read_text(encoding="utf-8")) != json.loads(json.dumps(manifest)):
++        raise ValueError("Resume inputs or hyperparameters differ from the saved run manifest")
++    if not checkpoint_dir.is_dir():
++        raise FileNotFoundError(f"No checkpoint run directory to resume: {checkpoint_dir}")
++    if not any(
++        item.name.isdecimal() and (item / "train_state").is_dir() and (item / "params").is_dir()
++        and any((item / "train_state").iterdir()) and any((item / "params").iterdir())
++        for item in checkpoint_dir.iterdir()
++    ):
++        raise FileNotFoundError(f"No completed checkpoint with params and optimizer state: {checkpoint_dir}")
++
++
++class LogTee:
++    def __init__(self, stream, log):
++        self.stream = stream
++        self.log = log
++
++    def write(self, content):
++        self.log.write(content)
++        return self.stream.write(content)
++
++    def flush(self):
++        self.log.flush()
++        self.stream.flush()
++
++    def __getattr__(self, name):
++        return getattr(self.stream, name)
++
++
++def _sha256(path):
++    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
++
++
++def describe(paths, train, light, original, derived):
++    asset_id = derived.data.assets.asset_id
++    return {
++        "original_v2_config": original.name,
++        "baseline_checkpoint": str(paths.v2_checkpoint),
++        "dataset": str(paths.dataset),
++        "dataset_info_sha256": _sha256(paths.dataset / "meta" / "info.json"),
++        "assets": str(paths.assets),
++        "norm_stats_sha256": _sha256(paths.assets / asset_id / "norm_stats.json"),
++        "asset_id": asset_id,
++        "model": dataclasses.asdict(original.model),
++        "ema_decay": original.ema_decay,
++        "run": derived.exp_name,
++        "training": train,
++        "lighting": light,
++    }
++
++
++def training_preflight(paths, train, derived, *, data_probe):
++    free = settings.check_space(paths.output, train["min_free_gib"])
++    devices = check_devices(train)
++    note = f"preflight: {devices}, {free:.1f} GiB free, global batch {derived.batch_size}"
++    try:
++        mount = subprocess.check_output(
++            ["findmnt", "-n", "-T", str(paths.output), "-o", "TARGET,SOURCE,FSTYPE"], text=True,
++        ).strip()
++        note += f", output filesystem: {mount}"
++    except (OSError, subprocess.CalledProcessError):
++        pass
++    print(note, flush=True)
++    if data_probe:
++        import numpy as np
++
++        from openpi.training import data_loader
++
++        one = dataclasses.replace(derived, batch_size=1, num_workers=0)
++        observations, actions = next(iter(data_loader.create_data_loader(one, num_batches=1, framework="pytorch")))
++        if not np.isfinite(np.asarray(actions)).all() or not np.isfinite(np.asarray(observations.state)).all():
++            raise ValueError("First real data batch contains non-finite actions or state")
++        if not all(np.isfinite(np.asarray(image)).all() for image in observations.images.values()):
++            raise ValueError("First real data batch contains non-finite camera pixels")
++        print(f"V2 sample: cameras={list(observations.images)}, state={observations.state.shape}, "
++              f"actions={actions.shape}", flush=True)
++        if actions.shape[1:] != (derived.model.action_horizon, derived.model.action_dim):
++            raise ValueError("Real dataset transforms did not produce the inherited action specification")
++
++
++def run_training(paths, mode, train, light, original, derived):
++    training_preflight(paths, train, derived, data_probe=mode == "preflight")
++    manifest = describe(paths, train, light, original, derived)
++    if mode == "preflight":
++        print(json.dumps(manifest, ensure_ascii=False, indent=2))
++        return
++    import fcntl
++
++    logs = paths.output / "logs"
++    logs.mkdir(exist_ok=True)
++    with (logs / f"{derived.exp_name}.lock").open("a") as lock:
++        try:
++            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++        except BlockingIOError as error:
++            raise RuntimeError(f"Another trainer owns run {derived.exp_name}") from error
++        with (logs / f"{derived.exp_name}.log").open("a", encoding="utf-8", buffering=1) as log:
++            stdout, stderr = LogTee(sys.stdout, log), LogTee(sys.stderr, log)
++            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
++                # Leave tqdm progress in the terminal and keep the same output in the persistent log.
++                logging.basicConfig(stream=stderr, level=logging.INFO, force=True)
++                try:
++                    launch_trainer(paths, mode, derived, manifest)
++                except Exception:
++                    logging.exception("Training stage %s failed", mode)
++                    raise
++
++
++def launch_trainer(paths, mode, derived, manifest):
++    from openpi.training.mlr_vla import CONFIG_NAME
++
++    if derived.checkpoint_dir != paths.output / "checkpoints" / CONFIG_NAME / derived.exp_name:
++        raise RuntimeError("Unexpected checkpoint output path")
++    meta_path = paths.output / "logs" / f"{derived.exp_name}.run.json"
++    if mode == "resume":
++        validate_resume(meta_path, manifest, derived.checkpoint_dir)
++    else:
++        if meta_path.exists() or derived.checkpoint_dir.exists():
++            raise FileExistsError("Run already exists. Use resume.sh or change RUN_NAME.")
++        settings.write_json(meta_path, manifest)
++
++    sys.path.insert(0, str(settings.ROOT / "scripts"))
++    import train as official_train
++
++    official_train.main(derived)
++    final = derived.checkpoint_dir / str(derived.num_train_steps)
++    settings.checkpoint_dir(final)
++    norm = final / "assets" / derived.data.assets.asset_id / "norm_stats.json"
++    if not norm.is_file() or not (final / "train_state").is_dir():
++        raise RuntimeError(f"Final checkpoint is missing training state or its V2 normalization assets: {final}")
++    print(f"Verified checkpoint structure: {final}", flush=True)
++
++
++def serve(env, args):
++    from openpi.policies import policy_config
++    from openpi.serving.websocket_policy_server import WebsocketPolicyServer
++    from openpi.training import config
++
++    selected = args.checkpoint or env.get("POLICY_CHECKPOINT_DIR")
++    if not selected:
++        selection = settings.run_output(env) / "best_checkpoint.json"
++        if not selection.is_file():
++            raise ValueError("Set POLICY_CHECKPOINT_DIR or run offline checkpoint evaluation")
++        selected = json.loads(selection.read_text(encoding="utf-8")).get("checkpoint")
++    if not selected:
++        raise ValueError("No candidate met the offline selection criteria")
++    checkpoint = settings.checkpoint_dir(selected)
++    base = config.get_config(settings.v2_config_name(env))
++    clean_model = dataclasses.replace(base.model, lighting_aug=None)
++    data = dataclasses.replace(
++        base.data, assets=dataclasses.replace(base.data.assets, assets_dir=str(checkpoint / "assets")),
++    )
++    policy = policy_config.create_trained_policy(dataclasses.replace(base, model=clean_model, data=data), checkpoint)
++    host = env.get("POLICY_HOST", "127.0.0.1")
++    port = int(env.get("POLICY_PORT", "8000"))
++    server = WebsocketPolicyServer(policy=policy, host=host, port=port, metadata=policy.metadata)
++    logging.info("WebSocket policy listening on %s:%d (no robot client started)", host, port)
++    server.serve_forever()
++
++
++def parser():
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("--env", type=Path, help="Path to server.env")
++    cli.add_argument("--training", type=Path, default=settings.CONFIG_DIR / "train_config.yaml")
++    cli.add_argument("--lighting", type=Path, default=settings.CONFIG_DIR / "lighting_config.yaml")
++    cli.add_argument("--checkpoint", type=Path, help="Explicit serve checkpoint")
++    commands = cli.add_subparsers(dest="mode", required=True)
++    for mode in ("preflight", "smoke", "train", "resume"):
++        commands.add_parser(mode)
++    commands.add_parser("serve")
++    return cli
++
++
++def main(argv=None):
++    cli = parser()
++    args = cli.parse_args(argv)
++    try:
++        os.environ.setdefault("HF_HUB_OFFLINE", "1")
++        if args.mode == "serve":
++            serve(settings.read_env(args.env), args)
++            return
++        paths = settings.load_settings(args.env)
++        train = settings.validate_train_config(settings.read_yaml(args.training))
++        light = settings.read_yaml(args.lighting)
++        original, derived = configs(paths, train, light, mode=args.mode)
++        run_training(paths, args.mode, train, light, original, derived)
++    except (ValueError, OSError, RuntimeError, ImportError, KeyError, TypeError) as error:
++        cli.exit(1, f"MLR-VLA {args.mode}: {error}\n")
++
++
++if __name__ == "__main__":
++    logging.basicConfig(level=logging.INFO, force=True)
++    main()
+diff --git a/scripts/mlr_vla/run_pipeline.sh b/scripts/mlr_vla/run_pipeline.sh
+new file mode 100644
+index 0000000..c6fb121
+--- /dev/null
++++ b/scripts/mlr_vla/run_pipeline.sh
+@@ -0,0 +1,16 @@
++#!/usr/bin/env bash
++set -euo pipefail
++scripts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
++if [[ "${1:-}" == "--help" ]]; then
++    printf '%s\n' 'Usage: bash scripts/mlr_vla/run_pipeline.sh [--env /absolute/path/server.env]' \
++        'Runs preflight, separate warm-start smoke, fresh formal training, and offline evaluation.'
++    exit 0
++fi
++if [[ "$#" != 0 && ( "$#" != 2 || "$1" != "--env" ) ]]; then
++    printf '%s\n' 'Expected --env PATH or no arguments.' >&2
++    exit 2
++fi
++bash "$scripts/preflight.sh" "$@"
++bash "$scripts/smoke_test.sh" "$@"
++bash "$scripts/train.sh" "$@"
++bash "$scripts/evaluate.sh" "$@"
+diff --git a/scripts/mlr_vla/serve.sh b/scripts/mlr_vla/serve.sh
+new file mode 100644
+index 0000000..d4215e7
+--- /dev/null
++++ b/scripts/mlr_vla/serve.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
++exec "${mlr_python[@]}" scripts/mlr_vla/run.py "$@" serve
+diff --git a/scripts/mlr_vla/settings.py b/scripts/mlr_vla/settings.py
+new file mode 100644
+index 0000000..76a93ec
+--- /dev/null
++++ b/scripts/mlr_vla/settings.py
+@@ -0,0 +1,177 @@
++"""Load and validate local paths and reproducible MLR-VLA settings."""
++
++import dataclasses
++import json
++import math
++import os
++from pathlib import Path
++import re
++import shlex
++import shutil
++
++ROOT = Path(__file__).resolve().parents[2]
++CONFIG_DIR = ROOT / "configs" / "mlr_vla"
++RUN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
++
++
++def read_yaml(path):
++    import yaml
++
++    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
++    if not isinstance(data, dict):
++        raise ValueError(f"Expected a mapping in {path}")
++    return data
++
++
++def read_env(path=None):
++    if path is None:
++        path = os.environ.get("MLR_ENV_FILE") or CONFIG_DIR / "server.env"
++    path = Path(path)
++    if not path.is_file():
++        raise FileNotFoundError(f"Missing {path}. Copy configs/mlr_vla/server.env.example and fill the paths.")
++    values = {}
++    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
++        line = line.strip()
++        if not line or line.startswith("#"):
++            continue
++        key, separator, value = line.partition("=")
++        if not separator or not re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
++            raise ValueError(f"{path}:{number}: expected NAME=value")
++        if key in values:
++            raise ValueError(f"{path}:{number}: repeated setting {key}")
++        # Bash quoting for paths, with no command execution or variable expansion.
++        fields = shlex.split(value, comments=True)
++        if len(fields) > 1:
++            raise ValueError(f"{path}:{number}: quote values containing spaces")
++        values[key] = fields[0] if fields else ""
++    return values
++
++
++def _required(values, name):
++    if not values.get(name):
++        raise ValueError(f"Set {name} in server.env")
++    return values[name]
++
++
++def existing_dir(value, name):
++    path = Path(value).expanduser().resolve()
++    if not path.is_dir():
++        raise FileNotFoundError(f"{name} directory not found: {path}")
++    return path
++
++
++def checkpoint_dir(value):
++    path = existing_dir(value, "checkpoint")
++    if not (path / "params").is_dir() or not any((path / "params").iterdir()):
++        raise FileNotFoundError(f"Checkpoint must contain nonempty params/: {path}")
++    if (path / "model.safetensors").exists():
++        raise ValueError(f"Expected a JAX checkpoint, found model.safetensors: {path}")
++    return path
++
++
++def dataset_dir(value):
++    path = existing_dir(value, "DATASET_DIR")
++    metadata = path / "meta" / "info.json"
++    if not metadata.is_file() or not (path / "data").is_dir():
++        raise FileNotFoundError(f"Local LeRobot root must contain meta/info.json and data/: {path}")
++    info = json.loads(metadata.read_text(encoding="utf-8"))
++    if not info.get("total_frames", 0) or not info.get("features") or not info.get("fps", 0):
++        raise ValueError(f"Incomplete LeRobot metadata: {metadata}")
++    if not any((path / "data").rglob("*.parquet")):
++        raise FileNotFoundError(f"No LeRobot parquet files under {path / 'data'}")
++    if any(spec.get("dtype") == "video" for spec in info["features"].values()) and not (path / "videos").is_dir():
++        raise FileNotFoundError(f"Dataset advertises video features but videos/ is missing: {path}")
++    return path
++
++
++def validate_train_config(config):
++    counts = ("steps", "max_steps", "smoke_steps", "warmup_steps", "batch_size", "fsdp_devices",
++              "gpus", "save_interval", "keep_period", "log_interval")
++    if any(type(config.get(key)) is not int or config[key] <= 0 for key in counts):
++        raise ValueError(f"Training counts must be positive integers: {', '.join(counts)}")
++    if not 50 <= config["smoke_steps"] <= 100:
++        raise ValueError("smoke_steps must be 50–100")
++    if not config["warmup_steps"] < config["steps"] <= config["max_steps"] <= 10000:
++        raise ValueError("Require warmup_steps < steps <= max_steps <= 10000")
++    if config["batch_size"] % config["gpus"] or config["gpus"] % config["fsdp_devices"]:
++        raise ValueError("Batch size must divide across GPUs, and FSDP must divide the GPU mesh")
++    if config["keep_period"] % config["save_interval"]:
++        raise ValueError("keep_period must be a multiple of save_interval")
++    positive = ("peak_lr", "final_lr", "adam_epsilon", "gradient_clip")
++    nonnegative = ("weight_decay", "min_free_gib")
++    if any(not math.isfinite(config[key]) or config[key] <= 0 for key in positive):
++        raise ValueError(f"Require positive finite values for {', '.join(positive)}")
++    if any(not math.isfinite(config[key]) or config[key] < 0 for key in nonnegative):
++        raise ValueError(f"Require nonnegative finite values for {', '.join(nonnegative)}")
++    if config["final_lr"] > config["peak_lr"]:
++        raise ValueError("final_lr must not exceed peak_lr")
++    if len(config["adam_betas"]) != 2 or not all(0 <= beta < 1 for beta in config["adam_betas"]):
++        raise ValueError("adam_betas must be two values in [0,1)")
++    if type(config.get("seed")) is not int or not 0 <= config["seed"] < 2**32:
++        raise ValueError("seed must be a uint32 integer")
++    return config
++
++
++@dataclasses.dataclass(frozen=True)
++class Settings:
++    v2_config: str
++    v2_checkpoint: Path
++    dataset: Path
++    assets: Path
++    output: Path
++    name: str
++    env: dict
++
++
++def v2_config_name(env):
++    base = _required(env, "V2_CONFIG_NAME")
++    if base == "pi05_v2_30k_mlr_vla":
++        raise ValueError("V2_CONFIG_NAME must be the original V2 config")
++    return base
++
++
++def baseline_checkpoint(env):
++    baseline = checkpoint_dir(_required(env, "V2_CHECKPOINT_DIR"))
++    if baseline.name != "30000":
++        raise ValueError("V2_CHECKPOINT_DIR must identify the V2 step directory named 30000")
++    return baseline
++
++
++def run_name(env):
++    name = _required(env, "RUN_NAME")
++    if not RUN_NAME.fullmatch(name) or name.endswith(".smoke"):
++        raise ValueError("RUN_NAME must be a safe single directory name and cannot end in .smoke")
++    return name
++
++
++def run_output(env):
++    return existing_dir(_required(env, "OUTPUT_DIR"), "OUTPUT_DIR") / "evaluation" / run_name(env)
++
++
++def load_settings(env_path=None):
++    env = read_env(env_path)
++    base = v2_config_name(env)
++    baseline = baseline_checkpoint(env)
++    data = dataset_dir(_required(env, "DATASET_DIR"))
++    assets = existing_dir(_required(env, "ASSETS_DIR"), "ASSETS_DIR")
++    output = existing_dir(_required(env, "OUTPUT_DIR"), "OUTPUT_DIR")
++    if not os.access(output, os.W_OK):
++        raise PermissionError(f"OUTPUT_DIR is not writable: {output}")
++    if any(output.is_relative_to(path) for path in (baseline, data, assets)):
++        raise ValueError("OUTPUT_DIR must be outside the dataset, original checkpoint and original assets")
++    return Settings(base, baseline, data, assets, output, run_name(env), env)
++
++
++def check_space(output, min_free_gib):
++    free = shutil.disk_usage(output).free / 2**30
++    if free < min_free_gib:
++        raise RuntimeError(f"Only {free:.1f} GiB free in {output}; need {min_free_gib} GiB")
++    return free
++
++
++def write_json(path, value):
++    path = Path(path)
++    path.parent.mkdir(parents=True, exist_ok=True)
++    temporary = path.with_name(path.name + ".tmp")
++    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
++    temporary.replace(path)
+diff --git a/scripts/mlr_vla/smoke_test.sh b/scripts/mlr_vla/smoke_test.sh
+new file mode 100644
+index 0000000..dc94469
+--- /dev/null
++++ b/scripts/mlr_vla/smoke_test.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
++exec "${mlr_python[@]}" scripts/mlr_vla/run.py "$@" smoke
+diff --git a/scripts/mlr_vla/train.sh b/scripts/mlr_vla/train.sh
+new file mode 100644
+index 0000000..cc69de9
+--- /dev/null
++++ b/scripts/mlr_vla/train.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
++exec "${mlr_python[@]}" scripts/mlr_vla/run.py "$@" train
+diff --git a/scripts/mlr_vla/visualize_augmentations.py b/scripts/mlr_vla/visualize_augmentations.py
+new file mode 100644
+index 0000000..cc71d36
+--- /dev/null
++++ b/scripts/mlr_vla/visualize_augmentations.py
+@@ -0,0 +1,137 @@
++"""Render actual MLR-VLA transforms for still RGB images or bundled synthetic scenes."""
++
++import argparse
++import dataclasses
++from pathlib import Path
++
++import jax
++import jax.numpy as jnp
++import numpy as np
++from PIL import Image, ImageDraw, ImageFont, ImageOps
++
++from evaluate_robustness import CONDITIONS
++from evaluate_robustness import perturb
++from openpi.models import light_aug
++import settings
++
++LABELS = ("Original", "Low intensity", "High intensity", "Warm light", "Cold light", "Directional", "Shadow",
++          "Highlight", "Compound")
++
++
++def font(size):
++    for path in ("DejaVuSans.ttf", "arial.ttf"):
++        try:
++            return ImageFont.truetype(path, size)
++        except OSError:
++            continue
++    return ImageFont.load_default()
++
++
++def synthetic(index, seed):
++    """A schematic RGB test card with narrow edges and colored plug/socket parts."""
++    w, h = 640, 400
++    x, y = np.meshgrid(np.linspace(0, 1, w), np.linspace(0, 1, h))
++    rng = np.random.default_rng(seed + index)
++    v = 139 + 46 * x + 32 * y + rng.normal(0, 1.4, (h, w))
++    image = Image.fromarray(np.uint8(np.clip(v[..., None] + np.array([10, 7, 0]), 0, 255)))
++    draw = ImageDraw.Draw(image)
++    delta = index * 19
++    draw.polygon([(65, 102), (550, 90), (605, 342), (32, 365)], fill="#d7d5c8", outline="#7b8489", width=3)
++    draw.line([(48, 284), (577, 268)], fill="#a8a79d", width=2)
++    draw.rounded_rectangle((160 + delta, 166, 212 + delta, 277), 16, fill="#289ec7", outline="#125374", width=4)
++    draw.ellipse((160 + delta, 153, 212 + delta, 180), fill="#59c8e6", outline="#166080", width=3)
++    draw.ellipse((172 + delta, 159, 200 + delta, 173), fill="#162f3e", outline="#0d546d", width=2)
++    draw.rounded_rectangle((394 - delta, 162, 425 - delta, 265), 9, fill="#ed9c3c", outline="#9c511a", width=3)
++    draw.line((402 - delta, 170, 402 - delta, 257), fill="#ffd47f", width=5)
++    for x0 in (125 + delta, 432 - delta):
++        draw.polygon([(x0-40, 50), (x0+23, 54), (x0+69, 128), (x0+37, 144)], fill="#e2e9ef", outline="#4a6178", width=4)
++        draw.line([(x0+38, 133), (x0+12, 177), (x0+26, 201)], fill="#253c52", width=8)
++        draw.line([(x0+52, 133), (x0+67, 169), (x0+46, 194)], fill="#253c52", width=8)
++    return image
++
++
++def to_pil(image):
++    return Image.fromarray(np.asarray(jnp.rint(jnp.clip(image, 0, 1) * 255), dtype=np.uint8))
++
++
++def board(images, labels, title, subtitle, path, cols=3):
++    cell_w, cell_h = 512, 344
++    pad, header = 34, 117
++    rows = (len(images) + cols - 1) // cols
++    canvas = Image.new("RGB", (pad * 2 + cols * (cell_w + 16) - 16, header + rows * (cell_h + 16) + pad), "#edf2f6")
++    draw = ImageDraw.Draw(canvas)
++    draw.text((pad, 24), title, font=font(37), fill="#122b40")
++    draw.text((pad, 72), subtitle, font=font(19), fill="#35566e")
++    for i, (image, label) in enumerate(zip(images, labels, strict=True)):
++        x, y = pad + i % cols * (cell_w + 16), header + i // cols * (cell_h + 16)
++        draw.rounded_rectangle((x, y, x + cell_w, y + cell_h), radius=9, fill="white", outline="#cad9e4", width=2)
++        draw.text((x + 14, y + 10), label, font=font(20), fill="#122b40")
++        view = ImageOps.contain(image, (cell_w - 24, cell_h - 52))
++        canvas.paste(view, (x + (cell_w - view.width) // 2, y + 43))
++    canvas.save(path)
++
++
++def main(argv=None):
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--input", type=Path, action="append", help="Repeat once for each authorized camera image")
++    parser.add_argument("--output", type=Path, default=settings.ROOT / "outputs" / "augmentation_samples")
++    parser.add_argument("--seed", type=int, default=42)
++    parser.add_argument("--intensity", type=float, help="Override the low-light multiplier")
++    parser.add_argument("--kelvin", type=float, help="Override the warm-light target")
++    parser.add_argument("--shadow-angle", type=float)
++    args = parser.parse_args(argv)
++    if args.intensity is not None and not 0 < args.intensity <= 3:
++        parser.error("--intensity must be in (0, 3]")
++    if args.kelvin is not None and not 2700 <= args.kelvin <= 9000:
++        parser.error("--kelvin must be within 2700–9000")
++    experiment = settings.read_yaml(settings.CONFIG_DIR / "evaluation_config.yaml")
++    for name, value in (("low_gain", args.intensity), ("warm_kelvin", args.kelvin), ("shadow_degrees", args.shadow_angle)):
++        if value is not None:
++            experiment[name] = value
++    config = light_aug.LightingAugConfig(**settings.read_yaml(settings.CONFIG_DIR / "lighting_config.yaml"))
++    label = "User-supplied RGB images" if args.input else "Synthetic Demo"
++    images = [ImageOps.exif_transpose(Image.open(path)).convert("RGB") for path in args.input] if args.input else [
++        synthetic(i, args.seed) for i in range(3)
++    ]
++    output = args.output
++    output.mkdir(parents=True, exist_ok=True)
++    scene_key, view_key = jax.random.split(jax.random.key(args.seed))
++    scene = light_aug.sample_scene_lighting(scene_key, config)._replace(
++        mode=jnp.asarray(4), compound_mode=jnp.asarray(2), spatial_mode=jnp.asarray(1),
++        kelvin=jnp.asarray(experiment["warm_kelvin"]), opacity=jnp.asarray(experiment["shadow_opacity"]),
++        angle=jnp.asarray(experiment["shadow_degrees"]),
++    )
++    paired, names, parameters = [], [], []
++    sample_transforms = {name: jax.jit(lambda x, condition=name: perturb(x, condition, experiment)) for name in CONDITIONS}
++    camera_transform = jax.jit(lambda image, view: light_aug.apply_scene_lighting(image, scene, view, config))
++    for index, image in enumerate(images):
++        rgb = jnp.asarray(np.asarray(image), dtype=jnp.float32) / 255
++        variants = []
++        for name in CONDITIONS:
++            result = to_pil(sample_transforms[name](rgb))
++            result.save(output / f"camera_{index+1:02d}_{name}.png")
++            variants.append(result)
++        board(variants, LABELS, "MLR-VLA illumination examples", f"{label} | Camera {index+1} | Seed {args.seed}",
++              output / f"camera_{index+1:02d}_comparison.png")
++        view = light_aug.sample_view_lighting(jax.random.fold_in(view_key, index), config)
++        altered = to_pil(camera_transform(rgb, view))
++        altered.save(output / f"camera_{index+1:02d}_shared_scene.png")
++        paired.extend((image, altered))
++        names.extend((f"Camera {index+1} | original", f"Camera {index+1} | shared scene"))
++        parameters.append({
++            "camera": index + 1, "exposure": float(view.exposure), "shadow_center": view.shadow_center.tolist(),
++            "angle_offset": float(view.angle_offset),
++        })
++    board(paired, names, "Shared illumination across cameras",
++          f"{label} | {float(scene.kelvin):.0f} K + local shadow | Per-camera exposure and shadow center",
++          output / "multiview.png", cols=2)
++    settings.write_json(output / "parameters.json", {
++        "source": label, "seed": args.seed, "conditions": experiment, "config": dataclasses.asdict(config),
++        "shared_scene": {name: np.asarray(value).tolist() for name, value in scene._asdict().items()},
++        "views": parameters,
++    })
++    print(f"Generated {len(images)} camera comparisons in {output}")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/train.py b/scripts/train.py
+index 5d28941..60b2e2d 100644
+--- a/scripts/train.py
++++ b/scripts/train.py
+@@ -215,6 +215,8 @@ def main(config: _config.TrainConfig):
+         overwrite=config.overwrite,
+         resume=config.resume,
+     )
++    if config.checkpoint_by_completed_steps and config.resume and not resuming:
++        raise RuntimeError("Resume requested, but no completed training checkpoint could be restored.")
+     init_wandb(config, resuming=resuming, enabled=config.wandb_enabled)
+ 
+     data_loader = _data_loader.create_data_loader(
+@@ -260,17 +262,22 @@ def main(config: _config.TrainConfig):
+         with sharding.set_mesh(mesh):
+             train_state, info = ptrain_step(train_rng, train_state, batch)
+         infos.append(info)
+-        if step % config.log_interval == 0:
++        checkpoint_step = step + 1 if config.checkpoint_by_completed_steps else step
++        final_update = step == config.num_train_steps - 1
++        save_now = checkpoint_step % config.save_interval == 0 and checkpoint_step > start_step
++        if checkpoint_step % config.log_interval == 0 or (config.stop_on_nonfinite and (save_now or final_update)):
+             stacked_infos = common_utils.stack_forest(infos)
+             reduced_info = jax.device_get(jax.tree.map(jnp.mean, stacked_infos))
+             info_str = ", ".join(f"{k}={v:.4f}" for k, v in reduced_info.items())
+-            pbar.write(f"Step {step}: {info_str}")
+-            wandb.log(reduced_info, step=step)
++            if config.stop_on_nonfinite and not all(np.isfinite(value) for value in reduced_info.values()):
++                raise FloatingPointError(f"Non-finite training metrics at step {checkpoint_step}: {info_str}")
++            pbar.write(f"Step {checkpoint_step}: {info_str}")
++            wandb.log(reduced_info, step=checkpoint_step)
+             infos = []
+-        batch = next(data_iter)
+-
+-        if (step % config.save_interval == 0 and step > start_step) or step == config.num_train_steps - 1:
+-            _checkpoints.save_state(checkpoint_manager, train_state, data_loader, step)
++        if not (config.checkpoint_by_completed_steps and final_update):
++            batch = next(data_iter)
++        if save_now or final_update:
++            _checkpoints.save_state(checkpoint_manager, train_state, data_loader, checkpoint_step)
+ 
+     logging.info("Waiting for checkpoint manager to finish")
+     checkpoint_manager.wait_until_finished()
+diff --git a/src/openpi/models/light_aug.py b/src/openpi/models/light_aug.py
+new file mode 100644
+index 0000000..fc7c040
+--- /dev/null
++++ b/src/openpi/models/light_aug.py
+@@ -0,0 +1,339 @@
++"""Training-only, scene-coherent RGB illumination augmentation for OpenPI."""
++
++from collections.abc import Mapping
++import dataclasses
++import math
++from typing import NamedTuple
++
++import jax
++import jax.numpy as jnp
++
++
++@dataclasses.dataclass(frozen=True)
++class LightingAugConfig:
++    """Static configuration used by the JIT-compiled observation preprocessor."""
++
++    probabilities: tuple[float, ...] = (0.30, 0.30, 0.15, 0.15, 0.10)
++    preserve_geometry: bool = True
++    brightness_range: tuple[float, float] = (0.2, 3.0)
++    saturation_range: tuple[float, float] = (0.2, 3.0)
++    contrast_range: tuple[float, float] = (0.8, 1.2)
++    sharpness_range: tuple[float, float] = (0.7, 1.3)
++    gamma_range: tuple[float, float] = (0.5, 2.0)
++    temperature_range: tuple[float, float] = (2700.0, 9000.0)
++    reference_kelvin: float = 6500.0
++    temperature_strength: float = 0.65
++    angle_range_degrees: tuple[float, float] = (0.0, 360.0)
++    directional_range: tuple[float, float] = (0.3, 1.8)
++    opacity_range: tuple[float, float] = (0.15, 0.65)
++    softness_range: tuple[float, float] = (0.02, 0.15)
++    highlight_range: tuple[float, float] = (0.1, 0.4)
++    highlight_radius_range: tuple[float, float] = (0.05, 0.2)
++    noise_sigma_range: tuple[float, float] = (0.005, 0.025)
++    low_light_gain_range: tuple[float, float] = (0.35, 0.7)
++    view_exposure_range: tuple[float, float] = (0.94, 1.06)
++    compound_strength: float = 0.55
++    protect_quality: bool = True
++    min_mean: float = 0.035
++    max_mean: float = 0.965
++    max_clipped_fraction: float = 0.65
++
++    def __post_init__(self):
++        for field in dataclasses.fields(self):
++            name = field.name
++            value = getattr(self, name)
++            if name.endswith(("_range", "_range_degrees")) or name == "probabilities":
++                value = tuple(value)
++                object.__setattr__(self, name, value)
++                if not all(math.isfinite(v) and v >= 0 for v in value):
++                    raise ValueError(f"{name} must contain finite nonnegative values")
++                if name != "probabilities" and (len(value) != 2 or value[0] > value[1]):
++                    raise ValueError(f"{name} must be an ordered pair")
++        if len(self.probabilities) != 5 or not math.isclose(sum(self.probabilities), 1.0, abs_tol=1e-8):
++            raise ValueError("Five lighting probabilities must sum to one")
++        if not 2700 <= self.temperature_range[0] <= self.temperature_range[1] <= 9000:
++            raise ValueError("The temperature range must be inside the 2700–9000 K lookup table")
++        if not 2700 <= self.reference_kelvin <= 9000:
++            raise ValueError("reference_kelvin must be inside the 2700–9000 K lookup table")
++        if min(self.gamma_range[0], self.softness_range[0], self.highlight_radius_range[0]) <= 0:
++            raise ValueError("Gamma, shadow softness and highlight radius must be positive")
++        if not 0 <= self.min_mean < self.max_mean <= 1:
++            raise ValueError("Mean quality limits must be ordered inside [0, 1]")
++        fractions = (
++            self.max_clipped_fraction, self.compound_strength, self.temperature_strength,
++            self.opacity_range[1], self.highlight_range[1], self.low_light_gain_range[1],
++        )
++        if not all(0 <= value <= 1 for value in fractions):
++            raise ValueError("Blend, opacity, quality and low-light settings must be inside [0, 1]")
++
++
++DEFAULT_LIGHTING = LightingAugConfig()
++
++
++class SceneLighting(NamedTuple):
++    mode: jax.Array
++    brightness: jax.Array
++    saturation: jax.Array
++    contrast: jax.Array
++    sharpness: jax.Array
++    gamma: jax.Array
++    kelvin: jax.Array
++    angle: jax.Array
++    directional_gain: jax.Array
++    opacity: jax.Array
++    softness: jax.Array
++    highlight: jax.Array
++    radius: jax.Array
++    noise_sigma: jax.Array
++    dark_gain: jax.Array
++    spatial_mode: jax.Array
++    compound_mode: jax.Array
++
++
++def sample_scene_lighting(key: jax.Array, config: LightingAugConfig = DEFAULT_LIGHTING) -> SceneLighting:
++    """Sample a scene once. All views receive this same scene record."""
++    choice, effects, exposure_mode, spatial, compound = jax.random.split(key, 5)
++    # The last boundary is implicit, including when its probability is zero.
++    boundaries = jnp.cumsum(jnp.asarray(config.probabilities, dtype=jnp.float32)).at[-1].set(1.0)
++    mode = jnp.sum(jax.random.uniform(choice) >= boundaries)
++    ranges = jnp.asarray((
++        config.brightness_range, config.saturation_range, config.contrast_range,
++        config.sharpness_range, config.gamma_range, config.temperature_range,
++        config.angle_range_degrees, config.directional_range, config.opacity_range,
++        config.softness_range, config.highlight_range, config.highlight_radius_range,
++        config.noise_sigma_range, config.low_light_gain_range,
++    ), dtype=jnp.float32)
++    factors = ranges[:, 0] + jax.random.uniform(effects, (len(ranges),)) * (ranges[:, 1] - ranges[:, 0])
++    # Select either HSV Value scaling or gamma. Extremes never stack.
++    use_gamma = jax.random.bernoulli(exposure_mode)
++    factors = factors.at[0].set(jnp.where(use_gamma, 1, factors[0]))
++    factors = factors.at[4].set(jnp.where(use_gamma, factors[4], 1))
++    return SceneLighting(mode, *factors, jax.random.randint(spatial, (), 0, 4), jax.random.randint(compound, (), 0, 3))
++
++
++def rgb_exposure(image, gain):
++    """Scale RGB channels together and retain their ratios in highlights."""
++    scaled = image * gain
++    return scaled / jnp.maximum(1, jnp.max(scaled, axis=-1, keepdims=True))
++
++
++def apply_chromaguard(image, *, brightness=1.0, saturation=1.0, contrast=1.0, sharpness=1.0, gamma=1.0):
++    """Adjust HSV value/saturation at fixed hue, without a second exposure operator."""
++    value = jnp.max(image, axis=-1, keepdims=True)
++    minimum = jnp.min(image, axis=-1, keepdims=True)
++    chroma = value - minimum
++    hue_profile = (image - minimum) / jnp.maximum(chroma, 1e-7)
++    new_saturation = jnp.clip(chroma / jnp.maximum(value, 1e-7) * saturation, 0, 1)
++    mean = jnp.mean(value)
++    new_value = jnp.clip(mean + contrast * (value - mean), 0, 1)
++    padded = jnp.pad(new_value, ((1, 1), (1, 1), (0, 0)), mode="edge")
++    blurred = jax.lax.reduce_window(padded, 0.0, jax.lax.add, (3, 3, 1), (1, 1, 1), "VALID") / 9
++    new_value = jnp.clip(blurred + sharpness * (new_value - blurred), 0, 1)
++    new_value = jnp.clip(brightness * jnp.power(new_value, gamma), 0, 1)
++    return new_value * (1 - new_saturation * (1 - hue_profile))
++
++
++# Planckian white points from the Kang et al. (2002) xy approximation,
++# converted at Y=1 to linear sRGB. Intermediate temperatures use JAX interpolation.
++_TEMPERATURES = (2700, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000, 8500, 9000)
++_WHITE_POINTS = (
++    (1.9293862, 0.8050670, 0.1929552),
++    (1.7666930, 0.8454079, 0.2726303),
++    (1.5634955, 0.8924797, 0.4049623),
++    (1.4147407, 0.9237571, 0.5333728),
++    (1.3002456, 0.9456978, 0.6533461),
++    (1.2122960, 0.9607892, 0.7629662),
++    (1.1431614, 0.9712796, 0.8627355),
++    (1.0877733, 0.9786216, 0.9531939),
++    (1.0426302, 0.9837825, 1.0350765),
++    (1.0052747, 0.9874127, 1.1091793),
++    (0.9739482, 0.9899557, 1.1762892),
++    (0.9473674, 0.9917185, 1.2371469),
++    (0.9245785, 0.9929160, 1.2924309),
++    (0.9048600, 0.9937014, 1.3427526),
++)
++
++
++def _white_point(kelvin):
++    table = jnp.asarray(_WHITE_POINTS)
++    return jax.vmap(lambda channel: jnp.interp(kelvin, jnp.asarray(_TEMPERATURES), channel))(table.T)
++
++
++def apply_color_temperature(image, kelvin, reference_kelvin=6500.0, strength=0.65):
++    """Apply reference-relative Planckian gains in linear-light RGB."""
++    gain = (_white_point(kelvin) / _white_point(reference_kelvin)) ** strength
++    gain /= jnp.dot(gain, jnp.asarray((0.2126, 0.7152, 0.0722)))
++    linear = jnp.where(image <= 0.04045, image / 12.92, ((image + 0.055) / 1.055) ** 2.4)
++    linear = rgb_exposure(linear * gain, 1.0)
++    rgb = jnp.where(linear <= 0.0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - 0.055)
++    return jnp.where(kelvin == reference_kelvin, image, jnp.clip(rgb, 0, 1))
++
++
++def _grid(image):
++    height, width, _ = image.shape
++    x = (jnp.arange(width)[None, :, None] + 0.5) / width
++    y = (jnp.arange(height)[:, None, None] + 0.5) / width
++    return x, y, height / width
++
++
++def apply_directional_lighting(image, angle_degrees, gain):
++    x, y, aspect = _grid(image)
++    angle = jnp.deg2rad(angle_degrees)
++    horizontal, vertical = jnp.cos(angle), jnp.sin(angle)
++    offset = (x - 0.5) * horizontal + (y - aspect / 2) * vertical
++    span = jnp.abs(horizontal) + aspect * jnp.abs(vertical)
++    return rgb_exposure(image, 1 + (gain - 1) * jnp.clip(0.5 + offset / span, 0, 1))
++
++
++def apply_shadow(image, center, angle_degrees, opacity, softness):
++    x, y, aspect = _grid(image)
++    dx, dy = x - center[0], y - center[1] * aspect
++    angle = jnp.deg2rad(angle_degrees)
++    along = dx * jnp.cos(angle) + dy * jnp.sin(angle)
++    across = -dx * jnp.sin(angle) + dy * jnp.cos(angle)
++    elliptical_distance = jnp.sqrt(along**2 + (1.8 * across)**2)
++    edge = jnp.clip((0.26 + softness / 2 - elliptical_distance) / softness, 0, 1)
++    mask = edge**2 * (3 - 2 * edge)
++    return image * (1 - opacity * mask)
++
++
++def apply_highlight(image, center, strength, radius):
++    x, y, aspect = _grid(image)
++    distance_sq = (x - center[0])**2 + (y - center[1] * aspect)**2
++    alpha = strength * jnp.exp(-0.5 * distance_sq / radius**2)
++    return image + (1 - image) * alpha
++
++
++def apply_low_light_noise(image, key, dark_gain, sigma):
++    dark = image * dark_gain
++    noise = jax.random.normal(key, image.shape, dtype=image.dtype)
++    return jnp.clip(dark + sigma * noise, 0, 1)
++
++
++def _protect_quality(original, augmented, config):
++    reference = jnp.clip(jnp.nan_to_num(original, nan=0.0), 0, 1)
++    if not config.protect_quality:
++        return jnp.where(jnp.isfinite(augmented), jnp.clip(augmented, 0, 1), reference)
++
++    def acceptable(image):
++        clipped = jnp.mean((image <= 0.01) | (image >= 0.99))
++        mean = jnp.mean(image)
++        return (
++            jnp.all(jnp.isfinite(image))
++            & (mean >= config.min_mean)
++            & (mean <= config.max_mean)
++            & (clipped <= config.max_clipped_fraction)
++        )
++
++    finite_augmented = jnp.where(jnp.isfinite(augmented), jnp.clip(augmented, 0, 1), reference)
++    # Try one attenuated blend, then fall back. Never resample in a loop.
++    blend = (finite_augmented + reference) / 2
++    return jnp.where(acceptable(augmented), finite_augmented, jnp.where(acceptable(blend), blend, reference))
++
++
++def _apply_intensity(image, scene):
++    return apply_chromaguard(
++        image, brightness=scene.brightness, saturation=scene.saturation,
++        contrast=scene.contrast, sharpness=scene.sharpness, gamma=scene.gamma,
++    )
++
++
++def _apply_temperature(image, scene, config):
++    return apply_color_temperature(image, scene.kelvin, config.reference_kelvin, config.temperature_strength)
++
++
++class ViewLighting(NamedTuple):
++    exposure: jax.Array
++    shadow_center: jax.Array
++    highlight_center: jax.Array
++    angle_offset: jax.Array
++    noise_key: jax.Array
++
++
++def sample_view_lighting(key, config=DEFAULT_LIGHTING):
++    response, noise = jax.random.split(key)
++    draw = jax.random.uniform(response, (6,))
++    low, high = config.view_exposure_range
++    return ViewLighting(
++        low + draw[0] * (high - low), 0.15 + 0.7 * draw[1:3], 0.15 + 0.7 * draw[3:5],
++        (draw[5] - 0.5) * 12, noise,
++    )
++
++
++def _apply_spatial(image, scene, view, mode):
++    angle = scene.angle + view.angle_offset
++    return jax.lax.switch(mode, (
++        lambda x: apply_directional_lighting(x, angle, scene.directional_gain),
++        lambda x: apply_shadow(x, view.shadow_center, angle, scene.opacity, scene.softness),
++        lambda x: apply_highlight(x, view.highlight_center, scene.highlight, scene.radius),
++        lambda x: apply_low_light_noise(x, view.noise_key, scene.dark_gain, scene.noise_sigma),
++    ), image)
++
++
++def apply_compound_lighting(image, scene, view, config=DEFAULT_LIGHTING):
++    """Compose exactly two of intensity, temperature and spatial illumination."""
++    def soften(before, after):
++        return before + config.compound_strength * (after - before)
++
++    def intensity(x):
++        return soften(x, _apply_intensity(x, scene))
++
++    def temperature(x):
++        return soften(x, _apply_temperature(x, scene, config))
++
++    def spatial(x):
++        # The low-light noise mode includes darkening. Keep it out of combinations.
++        return soften(x, _apply_spatial(x, scene, view, scene.spatial_mode % 3))
++
++    return jax.lax.switch(scene.compound_mode, (
++        lambda x: temperature(intensity(x)),
++        lambda x: spatial(intensity(x)),
++        lambda x: spatial(temperature(x)),
++    ), image)
++
++
++def apply_scene_lighting(image, scene, view, config=DEFAULT_LIGHTING):
++    """Apply a sampled scene to a [0, 1] floating RGB image."""
++    def perturb(x):
++        result = jax.lax.switch(scene.mode - 1, (
++            lambda rgb: _apply_intensity(rgb, scene),
++            lambda rgb: _apply_temperature(rgb, scene, config),
++            lambda rgb: _apply_spatial(rgb, scene, view, scene.spatial_mode),
++            lambda rgb: apply_compound_lighting(rgb, scene, view, config),
++        ), x)
++        return _protect_quality(x, rgb_exposure(result, view.exposure), config)
++
++    return jax.lax.cond(scene.mode == 0, lambda x: x, perturb, image)
++
++
++def augment_multiview_images(
++    key: jax.Array,
++    images: Mapping[str, jax.Array],
++    image_masks: Mapping[str, jax.Array] | None = None,
++    config: LightingAugConfig = DEFAULT_LIGHTING,
++) -> dict[str, jax.Array]:
++    """Augment [B,H,W,3] float RGB views in [0,1]. Preserve invalid views."""
++    if not images:
++        return {}
++    image_masks = {} if image_masks is None else image_masks
++    first = next(iter(images.values()))
++    batch = first.shape[0]
++    scene_key, view_key = jax.random.split(key)
++    scenes = jax.vmap(lambda k: sample_scene_lighting(k, config))(jax.random.split(scene_key, batch))
++
++    def apply(image, scene, key):
++        return apply_scene_lighting(image, scene, sample_view_lighting(key, config), config)
++
++    output = {}
++    for index, (name, image) in enumerate(images.items()):
++        if image.ndim != 4 or image.shape[0] != batch or image.shape[-1] != 3:
++            raise ValueError(f"{name} must be [B,H,W,3] with the common batch size")
++        if not jnp.issubdtype(image.dtype, jnp.floating):
++            raise TypeError(f"{name} must contain floating point RGB values")
++        mask = jnp.asarray(image_masks.get(name, jnp.ones(batch, dtype=jnp.bool_)), dtype=jnp.bool_)
++        if mask.shape != (batch,):
++            raise ValueError(f"{name} mask must have shape ({batch},)")
++        per_view = jax.random.split(jax.random.fold_in(view_key, index), batch)
++        result = jax.vmap(apply)(image.astype(jnp.float32), scenes, per_view).astype(image.dtype)
++        output[name] = jnp.where(mask[:, None, None, None], result, image)
++    return output
+diff --git a/src/openpi/models/model.py b/src/openpi/models/model.py
+index 29618b4..aaaf0c4 100644
+--- a/src/openpi/models/model.py
++++ b/src/openpi/models/model.py
+@@ -17,6 +17,7 @@ import orbax.checkpoint as ocp
+ import safetensors
+ import torch
+ 
++from openpi.models import light_aug
+ from openpi.models_pytorch import pi0_pytorch
+ from openpi.shared import image_tools
+ import openpi.shared.array_typing as at
+@@ -148,6 +149,7 @@ def preprocess_observation(
+     train: bool = False,
+     image_keys: Sequence[str] = IMAGE_KEYS,
+     image_resolution: tuple[int, int] = IMAGE_RESOLUTION,
++    lighting_aug: light_aug.LightingAugConfig | None = None,
+ ) -> Observation:
+     """Preprocess the observations by performing image augmentations (if train=True), resizing (if necessary), and
+     filling in a default image mask (if necessary).
+@@ -158,6 +160,9 @@ def preprocess_observation(
+ 
+     batch_shape = observation.state.shape[:-1]
+ 
++    use_lighting = train and lighting_aug is not None
++    if use_lighting:
++        rng, lighting_rng = jax.random.split(rng)
+     out_images = {}
+     for key in image_keys:
+         image = observation.images[key]
+@@ -165,26 +170,29 @@ def preprocess_observation(
+             logger.info(f"Resizing image {key} from {image.shape[1:3]} to {image_resolution}")
+             image = image_tools.resize_with_pad(image, *image_resolution)
+ 
+-        if train:
++        use_geometry = "wrist" not in key and (not use_lighting or lighting_aug.preserve_geometry)
++        if train and (not use_lighting or use_geometry):
++            unaugmented = image
+             # Convert from [-1, 1] to [0, 1] for augmax.
+             image = image / 2.0 + 0.5
+ 
+             transforms = []
+-            if "wrist" not in key:
++            if use_geometry:
+                 height, width = image.shape[1:3]
+                 transforms += [
+                     augmax.RandomCrop(int(width * 0.95), int(height * 0.95)),
+                     augmax.Resize(width, height),
+                     augmax.Rotate((-5, 5)),
+                 ]
+-            transforms += [
+-                augmax.ColorJitter(brightness=0.3, contrast=0.4, saturation=0.5),
+-            ]
++            if not use_lighting:
++                transforms.append(augmax.ColorJitter(brightness=0.3, contrast=0.4, saturation=0.5))
+             sub_rngs = jax.random.split(rng, image.shape[0])
+             image = jax.vmap(augmax.Chain(*transforms))(sub_rngs, image)
+ 
+             # Back to [-1, 1].
+             image = image * 2.0 - 1.0
++            if use_lighting and key in observation.image_masks:
++                image = jnp.where(observation.image_masks[key][:, None, None, None], image, unaugmented)
+ 
+         out_images[key] = image
+ 
+@@ -197,6 +205,14 @@ def preprocess_observation(
+         else:
+             out_masks[key] = jnp.asarray(observation.image_masks[key])
+ 
++    if use_lighting:
++        rgb = {key: image / 2.0 + 0.5 for key, image in out_images.items()}
++        augmented = light_aug.augment_multiview_images(lighting_rng, rgb, out_masks, lighting_aug)
++        out_images = {
++            key: jnp.where(augmented[key] == rgb[key], image, augmented[key] * 2.0 - 1.0)
++            for key, image in out_images.items()
++        }
++
+     return Observation(
+         images=out_images,
+         image_masks=out_masks,
+diff --git a/src/openpi/models/pi0.py b/src/openpi/models/pi0.py
+index ae7c459..417d363 100644
+--- a/src/openpi/models/pi0.py
++++ b/src/openpi/models/pi0.py
+@@ -67,6 +67,7 @@ class Pi0(_model.BaseModel):
+     def __init__(self, config: pi0_config.Pi0Config, rngs: nnx.Rngs):
+         super().__init__(config.action_dim, config.action_horizon, config.max_token_len)
+         self.pi05 = config.pi05
++        self.lighting_aug = config.lighting_aug
+         paligemma_config = _gemma.get_config(config.paligemma_variant)
+         action_expert_config = _gemma.get_config(config.action_expert_variant)
+         # TODO: rewrite gemma in NNX. For now, use bridge.
+@@ -190,7 +191,9 @@ class Pi0(_model.BaseModel):
+         self, rng: at.KeyArrayLike, observation: _model.Observation, actions: _model.Actions, *, train: bool = False
+     ) -> at.Float[at.Array, "*b ah"]:
+         preprocess_rng, noise_rng, time_rng = jax.random.split(rng, 3)
+-        observation = _model.preprocess_observation(preprocess_rng, observation, train=train)
++        observation = _model.preprocess_observation(
++            preprocess_rng, observation, train=train, lighting_aug=self.lighting_aug
++        )
+ 
+         batch_shape = actions.shape[:-2]
+         noise = jax.random.normal(noise_rng, actions.shape)
+diff --git a/src/openpi/models/pi0_config.py b/src/openpi/models/pi0_config.py
+index 584d83f..6b5427f 100644
+--- a/src/openpi/models/pi0_config.py
++++ b/src/openpi/models/pi0_config.py
+@@ -6,6 +6,7 @@ import jax
+ import jax.numpy as jnp
+ from typing_extensions import override
+ 
++from openpi.models import light_aug
+ from openpi.models import model as _model
+ import openpi.models.gemma as _gemma
+ from openpi.shared import array_typing as at
+@@ -33,6 +34,7 @@ class Pi0Config(_model.BaseModelConfig):
+     discrete_state_input: bool = None  # type: ignore
+ 
+     pytorch_compile_mode: str | None = "max-autotune"
++    lighting_aug: light_aug.LightingAugConfig | None = None
+ 
+     def __post_init__(self):
+         if self.max_token_len is None:
+diff --git a/src/openpi/training/config.py b/src/openpi/training/config.py
+index 4ca47e1..a472607 100644
+--- a/src/openpi/training/config.py
++++ b/src/openpi/training/config.py
+@@ -96,6 +96,8 @@ class DataConfig:
+     action_space: droid_rlds_dataset.DroidActionSpace | None = None
+     # List of datasets to sample from: name, version, weight, and optionally filter_dict_path
+     datasets: Sequence[droid_rlds_dataset.RLDSDataset] = ()
++    # Optional exact local LeRobot root. None preserves upstream cache/download behavior.
++    dataset_root: str | None = None
+ 
+ 
+ class GroupFactory(Protocol):
+@@ -533,6 +535,9 @@ class TrainConfig:
+     # eg. if total device is 4 and fsdp devices is 2; then the model will shard to 2 devices and run
+     # data parallel between 2 groups of devices.
+     fsdp_devices: int = 1
++    # Use the number of completed optimizer updates for logging and checkpoint names.
++    checkpoint_by_completed_steps: bool = False
++    stop_on_nonfinite: bool = False
+ 
+     @property
+     def assets_dirs(self) -> pathlib.Path:
+diff --git a/src/openpi/training/data_loader.py b/src/openpi/training/data_loader.py
+index e2ee7dd..c1e671b 100644
+--- a/src/openpi/training/data_loader.py
++++ b/src/openpi/training/data_loader.py
+@@ -137,9 +137,11 @@ def create_torch_dataset(
+     if repo_id == "fake":
+         return FakeDataset(model_config, num_samples=1024)
+ 
+-    dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
++    location = {} if data_config.dataset_root is None else {"root": data_config.dataset_root}
++    dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id, **location)
+     dataset = lerobot_dataset.LeRobotDataset(
+         data_config.repo_id,
++        **location,
+         delta_timestamps={
+             key: [t / dataset_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys
+         },
+diff --git a/src/openpi/training/mlr_vla.py b/src/openpi/training/mlr_vla.py
+new file mode 100644
+index 0000000..8f99053
+--- /dev/null
++++ b/src/openpi/training/mlr_vla.py
+@@ -0,0 +1,110 @@
++"""V2-specific full-parameter post-training configuration."""
++
++import dataclasses
++from pathlib import Path
++
++from flax import nnx
++import numpy as np
++
++from openpi.models import light_aug
++from openpi.models import model
++from openpi.models import pi0_config
++from openpi.shared import array_typing as at
++from openpi.training import config
++from openpi.training import optimizer
++
++CONFIG_NAME = "pi05_v2_30k_mlr_vla"
++
++
++@dataclasses.dataclass(frozen=True)
++class CompleteV2Weights:
++    params_path: str
++
++    def load(self, params):
++        restored = model.restore_params(self.params_path, restore_type=np.ndarray)
++        at.check_pytree_equality(expected=params, got=restored, check_shapes=True, check_dtypes=False)
++        import jax
++
++        return jax.tree.map(lambda expected, actual: actual.astype(expected.dtype, copy=False), params, restored)
++
++
++def build_mlr_vla_config(
++    base_config: config.TrainConfig,
++    checkpoint_path: Path,
++    dataset_path: Path,
++    assets_path: Path,
++    *,
++    output_dir: Path,
++    exp_name: str,
++    training: dict,
++    lighting: light_aug.LightingAugConfig,
++    resume: bool = False,
++    smoke_steps: int | None = None,
++) -> config.TrainConfig:
++    if not isinstance(base_config.model, pi0_config.Pi0Config) or not base_config.model.pi05:
++        raise ValueError("V2_CONFIG_NAME must identify the original JAX Pi0.5 TrainConfig")
++    if any("lora" in variant or variant == "dummy" for variant in (
++        base_config.model.paligemma_variant, base_config.model.action_expert_variant,
++    )):
++        raise ValueError("V2 must use full, non-dummy model variants. LoRA conversion requires separate work.")
++    factory = base_config.data
++    asset_id = factory.assets.asset_id or factory.repo_id
++    if not isinstance(factory.repo_id, str) or not factory.repo_id or factory.repo_id == "fake":
++        raise ValueError("V2 TrainConfig must identify a real LeRobot dataset")
++    if not isinstance(asset_id, str) or not asset_id or Path(asset_id).is_absolute() or ".." in Path(asset_id).parts:
++        raise ValueError("V2 normalization asset ID must be a relative path")
++    norm_file = assets_path / asset_id / "norm_stats.json"
++    if not norm_file.is_file():
++        raise FileNotFoundError(f"V2 normalization file missing: {norm_file}")
++    # Bind the original V2 factory to the local files while preserving all its transforms.
++    factory = dataclasses.replace(
++        factory,
++        assets=dataclasses.replace(factory.assets, assets_dir=str(assets_path), asset_id=asset_id),
++        base_config=dataclasses.replace(factory.base_config or config.DataConfig(), dataset_root=str(dataset_path)),
++    )
++    model_config = dataclasses.replace(base_config.model, dtype="bfloat16", lighting_aug=lighting)
++    data = factory.create(assets_path, model_config)
++    if data.repo_id != factory.repo_id or data.dataset_root != str(dataset_path) or data.rlds_data_dir is not None:
++        raise ValueError("V2 factory did not propagate the exact local LeRobot root. See SERVER_MIGRATION.md.")
++    if not data.norm_stats or data.asset_id != asset_id:
++        raise ValueError("V2 assets failed to load under the inherited asset ID")
++    for name in ("state", "actions"):
++        if name not in data.norm_stats:
++            raise ValueError(f"V2 normalization is missing {name}")
++        stats = data.norm_stats[name]
++        fields = (stats.mean, stats.std, stats.q01, stats.q99) if data.use_quantile_norm else (stats.mean, stats.std)
++        if any(value is None or np.asarray(value).ndim != 1 or not np.isfinite(value).all() for value in fields):
++            raise ValueError(f"V2 normalization contains missing or invalid {name} statistics")
++        if len({len(value) for value in fields}) != 1:
++            raise ValueError(f"V2 normalization dimensions disagree for {name}")
++    return dataclasses.replace(
++        base_config,
++        name=CONFIG_NAME,
++        exp_name=exp_name,
++        model=model_config,
++        data=factory,
++        weight_loader=CompleteV2Weights(str(checkpoint_path / "params")),
++        pytorch_weight_path=None,
++        freeze_filter=nnx.Nothing(),
++        lr_schedule=optimizer.CosineDecaySchedule(
++            warmup_steps=training["warmup_steps"], peak_lr=training["peak_lr"],
++            decay_steps=training["steps"], decay_lr=training["final_lr"],
++        ),
++        optimizer=optimizer.AdamW(
++            b1=training["adam_betas"][0], b2=training["adam_betas"][1], eps=training["adam_epsilon"],
++            weight_decay=training["weight_decay"], clip_gradient_norm=training["gradient_clip"],
++        ),
++        checkpoint_base_dir=str(output_dir / "checkpoints"),
++        batch_size=training["batch_size"],
++        num_train_steps=smoke_steps or training["steps"],
++        fsdp_devices=training["fsdp_devices"],
++        seed=training["seed"],
++        log_interval=min(10, training["log_interval"]) if smoke_steps else training["log_interval"],
++        save_interval=training["save_interval"],
++        keep_period=training["keep_period"],
++        resume=resume,
++        overwrite=False,
++        wandb_enabled=False,
++        checkpoint_by_completed_steps=True,
++        stop_on_nonfinite=True,
++    )
+diff --git a/tests/mlr_vla/check_nnx_static.py b/tests/mlr_vla/check_nnx_static.py
+new file mode 100644
+index 0000000..3d9a6ca
+--- /dev/null
++++ b/tests/mlr_vla/check_nnx_static.py
+@@ -0,0 +1,47 @@
++"""Real NNX static-configuration sanity check without importing Torch or model weights."""
++
++import dataclasses
++
++from flax import nnx
++import jax
++import jax.numpy as jnp
++import numpy as np
++
++from openpi.models import light_aug
++
++
++class StaticConfigProbe(nnx.Module):
++    def __init__(self, config, rngs):
++        self.lighting_aug = config
++        self.layer = nnx.Linear(3, 2, rngs=rngs)
++
++    def __call__(self, rng, image):
++        if self.lighting_aug is not None:
++            image = light_aug.augment_multiview_images(rng, {"probe": image}, config=self.lighting_aug)["probe"]
++        return self.layer(image)
++
++
++def main():
++    key = jax.random.key(42)
++    example = jnp.ones((2, 12, 12, 3), dtype=jnp.float32) * 0.5
++    clean = StaticConfigProbe(None, nnx.Rngs(key))
++    configuration = dataclasses.replace(light_aug.DEFAULT_LIGHTING, probabilities=(0, 0, 1, 0, 0))
++    enabled = StaticConfigProbe(configuration, nnx.Rngs(key))
++    clean_parameters = nnx.state(clean, nnx.Param).to_pure_dict()
++    enabled_parameters = nnx.state(enabled, nnx.Param).to_pure_dict()
++    assert jax.tree.structure(clean_parameters) == jax.tree.structure(enabled_parameters)
++    for first, second in zip(jax.tree.leaves(clean_parameters), jax.tree.leaves(enabled_parameters), strict=True):
++        np.testing.assert_array_equal(first, second)
++    graph, state = nnx.split(enabled)
++    rebuilt = nnx.merge(graph, state)
++    assert rebuilt.lighting_aug == configuration
++    compile_and_run = nnx.jit(lambda module, k, x: module(k, x))
++    result = compile_and_run(rebuilt, key, example)
++    assert result.shape == (2, 12, 12, 2)
++    assert np.isfinite(np.asarray(result)).all()
++    print("PASS: static lighting config survives NNX split/merge and JIT with actual augmentation.")
++    print("PASS: enabling static config leaves NNX probe parameter paths, shapes and values identical.")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/mlr_vla/check_openpi_integration.py b/tests/mlr_vla/check_openpi_integration.py
+new file mode 100644
+index 0000000..018d6b7
+--- /dev/null
++++ b/tests/mlr_vla/check_openpi_integration.py
+@@ -0,0 +1,95 @@
++"""Optional real OpenPI/Flax CPU checks for a compatible OpenPI environment."""
++
++import dataclasses
++from pathlib import Path
++import sys
++from tempfile import TemporaryDirectory
++import unittest
++
++from flax import nnx
++import jax
++import jax.numpy as jnp
++import numpy as np
++
++from openpi.models import light_aug
++from openpi.models import model
++from openpi.shared import normalize
++from openpi.training import config
++from openpi.training import mlr_vla
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "mlr_vla"))
++import settings
++
++
++@dataclasses.dataclass(frozen=True)
++class LocalAssetFixture(config.DataConfigFactory):
++    """Exercise binding of real OpenPI assets without a downloaded tokenizer or robot data."""
++
++    def create(self, assets_dirs, model_config):
++        return self.create_base_config(assets_dirs, model_config)
++
++
++class OpenPIIntegration(unittest.TestCase):
++    def test_actual_preprocess_and_static_parameter_tree(self):
++        base = config.get_config("debug_pi05").model
++        enhancement = light_aug.LightingAugConfig(probabilities=(1, 0, 0, 0, 0), preserve_geometry=False)
++        altered = dataclasses.replace(base, lighting_aug=enhancement)
++        key = jax.random.key(17)
++        observations = base.fake_obs(batch_size=2)
++        run = jax.jit(lambda rng, obs: model.preprocess_observation(rng, obs, train=True, lighting_aug=enhancement))
++        output = run(key, observations)
++        for name in output.images:
++            np.testing.assert_array_equal(output.images[name], observations.images[name])
++        np.testing.assert_array_equal(output.state, observations.state)
++        before = nnx.eval_shape(base.create, key)
++        after = nnx.eval_shape(altered.create, key)
++        before_params = nnx.state(before, nnx.Param).to_pure_dict()
++        after_params = nnx.state(after, nnx.Param).to_pure_dict()
++        self.assertEqual(jax.tree.structure(before_params), jax.tree.structure(after_params))
++        self.assertEqual([(x.shape, x.dtype) for x in jax.tree.leaves(before_params)],
++                         [(x.shape, x.dtype) for x in jax.tree.leaves(after_params)])
++        self.assertGreater(len(jax.tree.leaves(after_params)), 0)
++
++    def test_derived_configuration_inherits_structural_fields(self):
++        # The upstream LIBERO config here is only a local fixture. No GPU training or data loading.
++        fixture = config.get_config("pi05_libero")
++        base = dataclasses.replace(fixture, data=LocalAssetFixture(repo_id=fixture.data.repo_id, assets=fixture.data.assets))
++        with TemporaryDirectory() as directory:
++            work = Path(directory)
++            stats = normalize.NormStats(mean=np.zeros(7), std=np.ones(7), q01=-np.ones(7), q99=np.ones(7))
++            asset_id = base.data.assets.asset_id or base.data.repo_id
++            normalize.save(work / "assets" / asset_id, {"state": stats, "actions": stats})
++            cfg = mlr_vla.build_mlr_vla_config(
++                base, work / "30000", work / "example_dataset", work / "assets",
++                output_dir=work, exp_name="cpu_fixture",
++                training=settings.validate_train_config(settings.read_yaml(settings.CONFIG_DIR / "train_config.yaml")),
++                lighting=light_aug.DEFAULT_LIGHTING,
++            )
++            self.assertEqual(cfg.model.action_dim, base.model.action_dim)
++            self.assertEqual(cfg.model.action_horizon, base.model.action_horizon)
++            self.assertEqual(cfg.model.max_token_len, base.model.max_token_len)
++            self.assertEqual(cfg.ema_decay, base.ema_decay)
++            self.assertEqual(cfg.fsdp_devices, 4)
++            self.assertEqual(cfg.num_train_steps, 6000)
++            self.assertEqual(dataclasses.asdict(cfg.model)["lighting_aug"]["probabilities"], (0.30, 0.30, 0.15, 0.15, 0.10))
++            self.assertEqual(cfg.data.create(cfg.assets_dirs, cfg.model).dataset_root, str(work / "example_dataset"))
++            self.assertEqual(cfg.weight_loader.params_path, str(work / "30000" / "params"))
++            self.assertAlmostEqual(float(cfg.lr_schedule.create()(6000)), 1e-6, places=9)
++
++    def test_real_orbax_strict_load(self):
++        import orbax.checkpoint as ocp
++
++        with TemporaryDirectory() as directory:
++            path = str(Path(directory) / "params")
++            with ocp.PyTreeCheckpointer() as checkpointer:
++                checkpointer.save(path, {"params": {"kernel": np.arange(4, dtype=np.float32)}})
++            loader = mlr_vla.CompleteV2Weights(path)
++            restored = loader.load({"kernel": jax.ShapeDtypeStruct((4,), jnp.float32)})
++            np.testing.assert_array_equal(restored["kernel"], np.arange(4))
++            with self.assertRaises(ValueError):
++                loader.load({"kernel": jax.ShapeDtypeStruct((4,), jnp.float32),
++                             "missing": jax.ShapeDtypeStruct((1,), jnp.float32)})
++
++
++if __name__ == "__main__":
++    unittest.main(verbosity=2)
+diff --git a/tests/mlr_vla/test_lighting.py b/tests/mlr_vla/test_lighting.py
+new file mode 100644
+index 0000000..4c53074
+--- /dev/null
++++ b/tests/mlr_vla/test_lighting.py
+@@ -0,0 +1,120 @@
++import dataclasses
++import unittest
++
++import jax
++import jax.numpy as jnp
++import numpy as np
++
++from openpi.models import light_aug as lighting
++
++
++class LightingTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.key = jax.random.key(42)
++        cls.image = jax.random.uniform(cls.key, (24, 28, 3), minval=0.2, maxval=0.65)
++
++    def test_chromaguard_five_controls(self):
++        image = self.image
++        original = np.asarray(image)
++        for name, value in (("brightness", 0.5), ("saturation", 0.5), ("contrast", 1.15),
++                            ("sharpness", 0.7), ("gamma", 2.0)):
++            with self.subTest(name=name):
++                result = np.asarray(jax.jit(lambda x: lighting.apply_chromaguard(x, **{name: value}))(image))
++                self.assertGreater(float(np.abs(result - original).mean()), 0.001)
++                self.assertTrue(np.isfinite(result).all())
++                self.assertTrue((result >= 0).all() and (result <= 1).all())
++                # The ordering of RGB channels is unchanged when hue is held fixed.
++                np.testing.assert_array_equal(result.argsort(axis=-1), original.argsort(axis=-1))
++        np.testing.assert_allclose(lighting.apply_chromaguard(image, brightness=0.5), image * 0.5, atol=2e-7)
++
++    def test_warm_cold_reference_and_interpolation(self):
++        image = jnp.full((5, 6, 3), 0.45)
++        transform = jax.jit(lighting.apply_color_temperature)
++        warm, cool = transform(image, 2700), transform(image, 9000)
++        self.assertGreater(float(warm[0, 0, 0]), float(warm[0, 0, 2]))
++        self.assertGreater(float(cool[0, 0, 2]), float(cool[0, 0, 0]))
++        np.testing.assert_array_equal(transform(image, 6500), image)
++        np.testing.assert_array_equal(transform(image, 6100, 6100), image)
++        self.assertFalse(np.array_equal(transform(image, 6101), transform(image, 6100)))
++
++    def test_spatial_effects_and_noise(self):
++        image = jnp.full((41, 41, 3), 0.45)
++        direction = jax.jit(lighting.apply_directional_lighting)(image, 0.0, 0.3)
++        self.assertGreater(float(direction[20, 0, 0]), float(direction[20, -1, 0]))
++        shadow = jax.jit(lighting.apply_shadow)(image, jnp.array([0.5, 0.5]), 24, 0.5, 0.08)
++        np.testing.assert_allclose(shadow[20, 20], image[20, 20] * 0.5, atol=1e-6)
++        np.testing.assert_array_equal(shadow[0, 0], image[0, 0])
++        highlight = jax.jit(lighting.apply_highlight)(image, jnp.array([0.5, 0.5]), 0.4, 0.08)
++        self.assertGreater(float(highlight[20, 20, 0]), float(highlight[0, 0, 0]))
++        noise = jax.jit(lighting.apply_low_light_noise)(image, self.key, 0.35, 0.025)
++        self.assertLess(float(noise.mean()), 0.2)
++        self.assertGreater(float(noise.std()), 0.015)
++
++    def test_sample_probabilities_and_exclusivity(self):
++        keys = jax.random.split(self.key, 20000)
++        scenes = jax.jit(jax.vmap(lighting.sample_scene_lighting))(keys)
++        observed = np.bincount(np.asarray(scenes.mode), minlength=5) / 20000
++        np.testing.assert_allclose(observed, lighting.DEFAULT_LIGHTING.probabilities, atol=0.012, rtol=0)
++        self.assertTrue(np.all((scenes.brightness == 1) | (scenes.gamma == 1)))
++        print("Category frequencies over 20,000 scenes:", observed.tolist())
++
++    def test_clean_masks_independent_views_and_reproducibility(self):
++        images = {name: jnp.stack([self.image, self.image]) for name in ("base", "left", "right")}
++        masks = {"left": jnp.asarray([False, True])}
++        clean = lighting.LightingAugConfig(probabilities=(1, 0, 0, 0, 0), preserve_geometry=False)
++        clean_fn = jax.jit(lambda k: lighting.augment_multiview_images(k, images, masks, clean))
++        for name, image in clean_fn(self.key).items():
++            np.testing.assert_array_equal(image, images[name])
++        cfg = lighting.LightingAugConfig(probabilities=(0, 0, 0, 1, 0))
++        run = jax.jit(lambda k, x, m: lighting.augment_multiview_images(k, x, m, cfg))
++        result = run(self.key, images, masks)
++        self.assertEqual(set(images), set(result))
++        np.testing.assert_array_equal(result["left"][0], images["left"][0])
++        self.assertFalse(np.array_equal(result["right"][1], result["base"][1]))
++        self.assertFalse(np.array_equal(result["base"][0], result["base"][1]))
++        alternate = run(jax.random.key(43), images, masks)
++        for name, view in result.items():
++            np.testing.assert_array_equal(view, run(self.key, images, masks)[name])
++            self.assertEqual(view.shape, images[name].shape)
++            self.assertEqual(view.dtype, images[name].dtype)
++            self.assertTrue(np.isfinite(view).all())
++            self.assertTrue(np.all((view >= 0) & (view <= 1)))
++        self.assertFalse(np.array_equal(alternate["base"], result["base"]))
++
++    def test_target_kelvin_shared_and_camera_response_independent(self):
++        config = lighting.LightingAugConfig(
++            probabilities=(0, 0, 1, 0, 0), view_exposure_range=(1, 1), protect_quality=False,
++        )
++        views = {"a": self.image[None], "b": self.image[None], "c": self.image[None]}
++        transform = lambda c: jax.jit(lambda k: lighting.augment_multiview_images(k, views, config=c))(self.key)
++        outputs = transform(config)
++        for view in ("b", "c"):
++            np.testing.assert_array_equal(outputs["a"], outputs[view])
++        scene_key, _ = jax.random.split(self.key)
++        scene = lighting.sample_scene_lighting(jax.random.split(scene_key, 1)[0], config)
++        expected = lighting.apply_color_temperature(self.image, scene.kelvin, config.reference_kelvin)
++        np.testing.assert_allclose(outputs["a"][0], expected, atol=2e-6)
++        modified = transform(dataclasses.replace(config, view_exposure_range=(0.8, 1.2)))
++        self.assertFalse(np.array_equal(modified["a"], modified["b"]))
++
++    def test_compound_exact_pair_and_finite_quality_guard(self):
++        scene = lighting.sample_scene_lighting(self.key)._replace(
++            mode=jnp.asarray(4), compound_mode=jnp.asarray(0), kelvin=jnp.asarray(3000.0),
++        )
++        view = lighting.sample_view_lighting(jax.random.key(18))
++        altered = jax.jit(lighting.apply_compound_lighting)(self.image, scene, view)
++        self.assertGreater(float(np.abs(altered - self.image).mean()), 0.005)
++        bad = jnp.full_like(self.image, jnp.nan).at[0, 0, 1].set(jnp.inf)
++        protected = jax.jit(lambda x, y: lighting._protect_quality(x, y, lighting.DEFAULT_LIGHTING))
++        np.testing.assert_array_equal(protected(self.image, bad), self.image)
++        np.testing.assert_array_equal(protected(self.image, jnp.ones_like(self.image)), (1 + self.image) / 2)
++        np.testing.assert_array_equal(protected(self.image, jnp.zeros_like(self.image)), self.image / 2)
++
++    def test_invalid_configuration_and_mask(self):
++        with self.assertRaisesRegex(ValueError, "sum to one"):
++            lighting.LightingAugConfig(probabilities=(1, 0, 0, 0, 0.1))
++        with self.assertRaisesRegex(ValueError, "ordered pair"):
++            lighting.LightingAugConfig(gamma_range=(2, 1))
++        with self.assertRaisesRegex(ValueError, "mask must"):
++            lighting.augment_multiview_images(self.key, {"a": self.image[None]}, {"a": jnp.ones(2)})
+diff --git a/tests/mlr_vla/test_preprocess.py b/tests/mlr_vla/test_preprocess.py
+new file mode 100644
+index 0000000..b29057f
+--- /dev/null
++++ b/tests/mlr_vla/test_preprocess.py
+@@ -0,0 +1,91 @@
++"""Exercise the real preprocessing function without the heavyweight model imports."""
++
++import ast
++from collections.abc import Sequence
++import dataclasses
++import logging
++from pathlib import Path
++from types import SimpleNamespace
++import unittest
++
++import augmax
++import jax
++import jax.numpy as jnp
++import numpy as np
++
++from openpi.models import light_aug
++
++
++@dataclasses.dataclass
++class Observation:
++    images: dict
++    image_masks: dict
++    state: jax.Array
++    tokenized_prompt: jax.Array
++    tokenized_prompt_mask: jax.Array
++    token_ar_mask: jax.Array | None = None
++    token_loss_mask: jax.Array | None = None
++
++
++ROOT = Path(__file__).resolve().parents[2]
++MODEL_PATH = ROOT / "src" / "openpi" / "models" / "model.py"
++KEYS = ("base_0_rgb", "left_wrist_0_rgb", "right_wrist_0_rgb")
++
++
++def isolated_preprocessor():
++    source = ast.parse(MODEL_PATH.read_text(encoding="utf-8"))
++    preprocess = next(node for node in source.body if isinstance(node, ast.FunctionDef)
++                      and node.name == "preprocess_observation")
++    scope = {
++        "jax": jax, "jnp": jnp, "augmax": augmax, "light_aug": light_aug, "Observation": Observation,
++        "IMAGE_KEYS": KEYS, "IMAGE_RESOLUTION": (24, 24), "Sequence": Sequence,
++        "at": SimpleNamespace(KeyArrayLike=jax.Array), "logger": logging.getLogger("integration"),
++    }
++    exec(compile(ast.Module(body=[preprocess], type_ignores=[]), str(MODEL_PATH), "exec"), scope)
++    return scope["preprocess_observation"]
++
++
++class PreprocessTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.key = jax.random.key(13)
++        rgb = jax.random.uniform(cls.key, (2, 24, 24, 3), minval=-0.6, maxval=0.8)
++        cls.obs = Observation(
++            dict.fromkeys(KEYS, rgb), {"right_wrist_0_rgb": jnp.array([False, True])},
++            jnp.ones((2, 7)), jnp.arange(12).reshape((2, 6)), jnp.ones((2, 6), bool),
++        )
++        cls.preprocess = staticmethod(isolated_preprocessor())
++
++    def test_training_baseline_preserves_upstream_wrist_jitter(self):
++        rgb = self.obs.images["left_wrist_0_rgb"] / 2.0 + 0.5
++        jitter = augmax.Chain(augmax.ColorJitter(brightness=0.3, contrast=0.4, saturation=0.5))
++        reference = jax.vmap(jitter)(jax.random.split(self.key, 2), rgb) * 2 - 1
++        np.testing.assert_array_equal(
++            self.preprocess(self.key, self.obs, train=True).images["left_wrist_0_rgb"], reference,
++        )
++
++    def test_normal_branch_and_inference_disable_colorjitter(self):
++        normal = light_aug.LightingAugConfig(probabilities=(1, 0, 0, 0, 0), preserve_geometry=False)
++        forced_lighting = light_aug.LightingAugConfig(probabilities=(0, 1, 0, 0, 0))
++        for outcome in (
++            self.preprocess(self.key, self.obs, train=True, lighting_aug=normal),
++            self.preprocess(None, self.obs, train=False, lighting_aug=forced_lighting),
++        ):
++            self.assertEqual(tuple(outcome.images), KEYS)
++            np.testing.assert_array_equal(outcome.state, self.obs.state)
++            np.testing.assert_array_equal(outcome.tokenized_prompt, self.obs.tokenized_prompt)
++            for name in KEYS:
++                np.testing.assert_array_equal(outcome.images[name], self.obs.images[name])
++
++    def test_augment_keeps_mask_robot_state_prompt_and_labels(self):
++        strong = light_aug.LightingAugConfig(probabilities=(0, 0, 0, 1, 0), preserve_geometry=False)
++        actions = jnp.arange(30).reshape((2, 5, 3))
++        original_labels = np.asarray(actions).copy()
++        before = self.obs
++        result = self.preprocess(self.key, before, train=True, lighting_aug=strong)
++        self.assertFalse(np.array_equal(result.images["base_0_rgb"], before.images["base_0_rgb"]))
++        np.testing.assert_array_equal(result.images["right_wrist_0_rgb"][0], before.images["right_wrist_0_rgb"][0])
++        np.testing.assert_array_equal(result.image_masks["right_wrist_0_rgb"], before.image_masks["right_wrist_0_rgb"])
++        np.testing.assert_array_equal(result.state, before.state)
++        np.testing.assert_array_equal(result.tokenized_prompt_mask, before.tokenized_prompt_mask)
++        np.testing.assert_array_equal(actions, original_labels)
+diff --git a/tests/mlr_vla/test_workflow.py b/tests/mlr_vla/test_workflow.py
+new file mode 100644
+index 0000000..c9c4c33
+--- /dev/null
++++ b/tests/mlr_vla/test_workflow.py
+@@ -0,0 +1,122 @@
++import json
++from pathlib import Path
++import subprocess
++import sys
++from tempfile import TemporaryDirectory
++import unittest
++
++import numpy as np
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "scripts" / "mlr_vla"))
++import evaluate_robustness as evaluate
++import run
++import settings
++
++
++class WorkflowTests(unittest.TestCase):
++    def test_yaml_and_path_failures(self):
++        settings.validate_train_config(settings.read_yaml(settings.CONFIG_DIR / "train_config.yaml"))
++        with TemporaryDirectory() as work:
++            path = Path(work) / "server.env"
++            with self.assertRaises(FileNotFoundError):
++                settings.load_settings(path)
++            path.write_text("V2_CONFIG_NAME=original_v2\nV2_CHECKPOINT_DIR=/not-existing\n", encoding="utf-8")
++            with self.assertRaisesRegex(FileNotFoundError, "checkpoint"):
++                settings.load_settings(path)
++            path.write_text("V2_CONFIG_NAME=v2\nV2_CONFIG_NAME=v3\n", encoding="utf-8")
++            with self.assertRaisesRegex(ValueError, "repeated"):
++                settings.read_env(path)
++
++    def test_all_cli_modes_parse_and_fail_closed(self):
++        for mode in ("preflight", "smoke", "train", "resume", "serve"):
++            with self.subTest(mode=mode):
++                with TemporaryDirectory() as empty:
++                    result = subprocess.run(
++                        [sys.executable, str(ROOT / "scripts" / "mlr_vla" / "run.py"),
++                         "--env", str(Path(empty) / "absent.env"), mode],
++                        capture_output=True, text=True, check=False,
++                    )
++                self.assertEqual(result.returncode, 1)
++                self.assertIn("server.env.example", result.stderr)
++
++    def test_action_metrics_selection_and_writable_json(self):
++        value = evaluate.action_errors(
++            np.array([[2, 4], [100, 100]]), np.array([[1, 2], [0, 0]]),
++            np.array([[1, 5], [0, 0]]), np.array([True, False]),
++        )
++        np.testing.assert_array_equal(value, [3, 5, 2, 2])
++        def scores(normal, perturbed):
++            return {key: {"mae": normal if key == "normal" else perturbed} for key in evaluate.CONDITIONS}
++        baseline = scores(1, 4)
++        candidates = {"worse-normal": scores(1.2, 1), "best": scores(1, 2), "second": scores(0.99, 3)}
++        self.assertEqual(evaluate.select_candidate(baseline, candidates, 0.05, 1e-6), "best")
++        with TemporaryDirectory() as work:
++            path = Path(work) / "result.json"
++            settings.write_json(path, {"selected": "best"})
++            self.assertEqual(json.loads(path.read_text()), {"selected": "best"})
++
++    def test_resume_manifest_and_completed_checkpoint_guard(self):
++        with TemporaryDirectory() as work:
++            path = Path(work)
++            manifest = path / "run.json"
++            ckpt = path / "checkpoints"
++            settings.write_json(manifest, {"steps": 6000})
++            ckpt.mkdir()
++            with self.assertRaisesRegex(ValueError, "differ"):
++                run.validate_resume(manifest, {"steps": 10000}, ckpt)
++            with self.assertRaisesRegex(FileNotFoundError, "No completed"):
++                run.validate_resume(manifest, {"steps": 6000}, ckpt)
++            for item in ("params", "train_state"):
++                subdir = ckpt / "1000" / item
++                subdir.mkdir(parents=True)
++                (subdir / "_METADATA").write_text("{}")
++            run.validate_resume(manifest, {"steps": 6000}, ckpt)
++
++    def test_validation_manifest_and_record_reader(self):
++        with TemporaryDirectory() as work:
++            path = Path(work)
++            rgb = np.zeros((3, 8, 9, 3), dtype=np.uint8)
++            np.savez(path / "example.npz", view=rgb, state=np.ones((3, 9)),
++                     gt_actions=np.ones((3, 4, 2)), action_valid=np.ones((3, 4), dtype=bool))
++            data = {"split": "held_out", "camera_keys": ["view"], "trajectories": ["example.npz"],
++                    "ground_truth_units": "v2_policy_output"}
++            settings.write_json(path / "manifest.json", data)
++            split, cams, files = evaluate.parse_manifest(path / "manifest.json")
++            self.assertEqual(split, "held_out")
++            samples = list(evaluate.read_samples(files[0], cams))
++            self.assertEqual(len(samples), 3)
++            self.assertEqual(samples[0][1].shape, (4, 2))
++            data["split"] = "training_overlap"
++            settings.write_json(path / "manifest.json", data)
++            with self.assertRaisesRegex(ValueError, "overlapping"):
++                evaluate.parse_manifest(path / "manifest.json")
++
++    def test_offline_evaluation_loop_reuses_noise(self):
++        class PolicyFixture:
++            def __init__(self):
++                self.noises = []
++                self.image_shapes = []
++
++            def infer(self, obs, *, noise):
++                self.noises.append(noise.copy())
++                self.image_shapes.append(obs["view"].shape)
++                return {"actions": np.zeros((2, 1), dtype=np.float32)}
++
++        with TemporaryDirectory() as work:
++            trajectory = Path(work) / "one_frame.npz"
++            np.savez(
++                trajectory, view=np.full((1, 3, 8, 9), 112, dtype=np.uint8),
++                gt_actions=np.ones((1, 2, 1), dtype=np.float32),
++            )
++            fixture = PolicyFixture()
++            report = evaluate.evaluate(
++                fixture, (trajectory,), ["view"],
++                settings.read_yaml(settings.CONFIG_DIR / "evaluation_config.yaml"), (2, 1),
++            )
++        self.assertEqual(tuple(report), evaluate.CONDITIONS)
++        self.assertEqual(len(fixture.noises), len(evaluate.CONDITIONS) + 1)
++        for value in fixture.noises:
++            np.testing.assert_array_equal(value, fixture.noises[0])
++        self.assertTrue(all(shape == (3, 8, 9) for shape in fixture.image_shapes))
++        self.assertTrue(all(item["mae"] == 1 and item["consistency_mae"] == 0 for item in report.values()))

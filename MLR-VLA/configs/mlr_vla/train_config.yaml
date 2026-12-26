@@ -1,0 +1,18 @@
+steps: 6000
+max_steps: 10000
+smoke_steps: 75
+warmup_steps: 200
+peak_lr: 1.0e-5
+final_lr: 1.0e-6
+adam_betas: [0.9, 0.95]
+adam_epsilon: 1.0e-8
+weight_decay: 1.0e-10
+gradient_clip: 1.0
+batch_size: 32
+fsdp_devices: 4
+gpus: 4
+save_interval: 500
+keep_period: 1000
+log_interval: 50
+seed: 42
+min_free_gib: 200

@@ -1,0 +1,41 @@
+conditions:
+  Original:
+    category: standard
+    description: 标准 LIBERO 原始评测环境（无扰动）
+    default_seed: 7
+    trials_per_task: 50
+  Camera:
+    category: perturbation
+    description: 相机视角扰动（相机位姿、距离与俯仰角变化）
+    subcategories: [Camera Orientation, Camera Distance, Spherical Position]
+    total_variants: 1599
+  Robot:
+    category: perturbation
+    description: 机械臂初始姿态扰动（关节初始角偏移）
+    subcategories: [Initial Arm Pose]
+    total_variants: 1550
+  Language:
+    category: perturbation
+    description: 语言指令扰动（改写、常识干扰与推理链变换）
+    subcategories: [Common Sense Distraction, Reasoning Chain Perturbation, Paraphrasing, Original]
+    total_variants: 1537
+  Light:
+    category: perturbation
+    description: 光照条件扰动（阴影、高光、光源方向与漫反射变化）
+    subcategories: [Shadows, Specular, Direction, Diffuse]
+    total_variants: 1142
+  Background:
+    category: perturbation
+    description: 桌面与场景背景纹理扰动
+    subcategories: [Surface Appearance, Scene Theme]
+    total_variants: 1076
+  Noise:
+    category: perturbation
+    description: 视觉传感器成像噪声与模糊扰动
+    subcategories: [Zoom Blur, Motion Blur, Glass Blur, Gaussian Blur, Fog]
+    total_variants: 1601
+  Layout:
+    category: perturbation
+    description: 场景物体布局扰动（干扰物添加与目标物体移位）
+    subcategories: [Confounding Objects, Target Object Pose]
+    total_variants: 1525

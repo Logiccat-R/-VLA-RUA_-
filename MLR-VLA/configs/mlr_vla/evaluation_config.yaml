@@ -1,0 +1,20 @@
+seed: 42
+low_gain: 0.30
+high_gain: 2.0
+warm_kelvin: 2700
+cold_kelvin: 8500
+reference_kelvin: 6500
+temperature_strength: 0.65
+direction_degrees: 90.0
+direction_gain: 0.45
+shadow_center: [0.55, 0.52]
+shadow_degrees: 25.0
+shadow_opacity: 0.48
+shadow_softness: 0.08
+highlight_center: [0.45, 0.45]
+highlight_strength: 0.30
+highlight_radius: 0.13
+compound_gain: 0.65
+compound_kelvin: 7800
+normal_mae_relative_limit: 0.05
+normal_mae_absolute_slack: 1.0e-6

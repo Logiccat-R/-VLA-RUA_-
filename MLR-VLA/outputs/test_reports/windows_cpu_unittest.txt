@@ -1,0 +1,23 @@
+test_chromaguard_five_controls (test_lighting.LightingTests.test_chromaguard_five_controls) ... ok
+test_clean_masks_independent_views_and_reproducibility (test_lighting.LightingTests.test_clean_masks_independent_views_and_reproducibility) ... ok
+test_compound_exact_pair_and_finite_quality_guard (test_lighting.LightingTests.test_compound_exact_pair_and_finite_quality_guard) ... ok
+test_invalid_configuration_and_mask (test_lighting.LightingTests.test_invalid_configuration_and_mask) ... ok
+test_sample_probabilities_and_exclusivity (test_lighting.LightingTests.test_sample_probabilities_and_exclusivity) ... ok
+test_spatial_effects_and_noise (test_lighting.LightingTests.test_spatial_effects_and_noise) ... ok
+test_target_kelvin_shared_and_camera_response_independent (test_lighting.LightingTests.test_target_kelvin_shared_and_camera_response_independent) ... ok
+test_warm_cold_reference_and_interpolation (test_lighting.LightingTests.test_warm_cold_reference_and_interpolation) ... ok
+test_augment_keeps_mask_robot_state_prompt_and_labels (test_preprocess.PreprocessTests.test_augment_keeps_mask_robot_state_prompt_and_labels) ... ok
+test_normal_branch_and_inference_disable_colorjitter (test_preprocess.PreprocessTests.test_normal_branch_and_inference_disable_colorjitter) ... ok
+test_training_baseline_preserves_upstream_wrist_jitter (test_preprocess.PreprocessTests.test_training_baseline_preserves_upstream_wrist_jitter) ... ok
+test_action_metrics_selection_and_writable_json (test_workflow.WorkflowTests.test_action_metrics_selection_and_writable_json) ... ok
+test_all_cli_modes_parse_and_fail_closed (test_workflow.WorkflowTests.test_all_cli_modes_parse_and_fail_closed) ... ok
+test_offline_evaluation_loop_reuses_noise (test_workflow.WorkflowTests.test_offline_evaluation_loop_reuses_noise) ... ok
+test_resume_manifest_and_completed_checkpoint_guard (test_workflow.WorkflowTests.test_resume_manifest_and_completed_checkpoint_guard) ... ok
+test_validation_manifest_and_record_reader (test_workflow.WorkflowTests.test_validation_manifest_and_record_reader) ... ok
+test_yaml_and_path_failures (test_workflow.WorkflowTests.test_yaml_and_path_failures) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 61.847s
+
+OK
+Category frequencies over 20,000 scenes: [0.29625, 0.2989, 0.14625, 0.15795, 0.10065]

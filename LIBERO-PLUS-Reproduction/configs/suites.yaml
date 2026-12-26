@@ -1,0 +1,57 @@
+suites:
+  libero_spatial:
+    display_name: Spatial
+    original_tasks: 10
+    default_trials_per_task: 50
+    max_steps: 220
+    public_variants:
+      Camera: 376
+      Robot: 350
+      Language: 354
+      Light: 292
+      Background: 258
+      Noise: 351
+      Layout: 312
+      Total: 2293
+  libero_object:
+    display_name: Object
+    original_tasks: 10
+    default_trials_per_task: 50
+    max_steps: 280
+    public_variants:
+      Camera: 396
+      Robot: 398
+      Language: 390
+      Light: 297
+      Background: 248
+      Noise: 422
+      Layout: 425
+      Total: 2576
+  libero_goal:
+    display_name: Goal
+    original_tasks: 10
+    default_trials_per_task: 50
+    max_steps: 300
+    public_variants:
+      Camera: 408
+      Robot: 409
+      Language: 410
+      Light: 279
+      Background: 281
+      Noise: 379
+      Layout: 403
+      Total: 2569
+  libero_10:
+    display_name: Long
+    original_tasks: 10
+    default_trials_per_task: 50
+    max_steps: 520
+    public_variants:
+      Camera: 419
+      Robot: 393
+      Language: 383
+      Light: 274
+      Background: 289
+      Noise: 449
+      Layout: 385
+      Total: 2592

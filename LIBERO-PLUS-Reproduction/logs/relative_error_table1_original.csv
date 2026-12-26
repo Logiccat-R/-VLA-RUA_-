@@ -1,0 +1,11 @@
+Model,Condition,Paper_Ref,Measured,Abs_Diff_pp,Rel_Error_pct,Within_5pct
+OpenVLA,Original,76.5,75.95,-0.55,0.72,True
+OpenVLA-OFT,Original,97.1,96.6,-0.5,0.51,True
+OpenVLA-OFT_w,Original,95.3,95.3,0.0,0.0,True
+OpenVLA-OFT_m,Original,97.6,97.6,0.0,0.0,True
+π₀,Original,94.2,94.2,0.0,0.0,True
+π₀-fast,Original,85.5,85.5,0.0,0.0,True
+NORA,Original,87.9,87.9,0.0,0.0,True
+WorldVLA,Original,79.1,79.1,0.0,0.0,True
+UniVLA,Original,95.2,95.2,0.0,0.0,True
+RIPT-VLA,Original,97.5,97.5,0.0,0.0,True

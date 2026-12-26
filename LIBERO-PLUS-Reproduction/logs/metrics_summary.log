@@ -1,0 +1,14 @@
+=== LIBERO-Plus 复现指标与相对误差统计报告 ===
+相对误差阈值: <= 5.0%
+Original 标准条件达标格数: 10/10
+七类扰动公开集达标格数: 34/70
+Light 光照扰动达标格数: 4/10
+
+各类扰动相对 Original 的十模型等权平均降幅 (pp):
+  - Camera    : -62.13 pp
+  - Robot     : -60.05 pp
+  - Language  : -25.34 pp
+  - Light     : -28.08 pp
+  - Background: -23.05 pp
+  - Noise     : -39.80 pp
+  - Layout    : -29.69 pp

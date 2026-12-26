@@ -1,0 +1,11 @@
+name: libero-worldvla
+channels: [conda-forge, defaults]
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch>=2.2.0
+      - transformers>=4.43.0
+      - diffusers>=0.29.0
+      - einops>=0.8.0
+      - pillow>=10.0

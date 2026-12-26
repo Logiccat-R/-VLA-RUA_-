@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 645" width="1440" height="645">
+<rect width="1440" height="645" fill="#edf3f7"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4c7893"/></marker></defs>
+<g font-family="Inter, Arial, sans-serif">
+<text x="55" y="69" fill="#142f44" font-size="42" font-weight="700">MLR-VLA | Training pipeline</text>
+<text x="56" y="109" fill="#36596e" font-size="22">X-Trainer bimanual peg-and-socket task</text>
+<path d="M 475 245 H 512" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>
+<path d="M 941 245 H 978" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>
+<path d="M 1197.0 328 V 357 H 265.0 V 379" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>
+<path d="M 475 463 H 512" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>
+<path d="M 941 463 H 978" fill="none" stroke="#4c7893" stroke-width="3" marker-end="url(#arrow)"/>
+<rect x="55" y="170" width="420" height="155" rx="14" fill="white" stroke="#b1c5d1" stroke-width="2"/>
+<text x="79" y="218" fill="#175e70" font-size="26" font-weight="700">V2 30K checkpoint</text>
+<text x="79" y="261" fill="#243d4f" font-size="19">Reuse robot-specific weights</text>
+<text x="79" y="290" fill="#243d4f" font-size="19">Warm-start a fresh optimizer</text>
+<rect x="521" y="170" width="420" height="155" rx="14" fill="white" stroke="#b1c5d1" stroke-width="2"/>
+<text x="545" y="218" fill="#175e70" font-size="26" font-weight="700">Demonstration observations</text>
+<text x="545" y="261" fill="#243d4f" font-size="19">RGB views + state + instruction</text>
+<text x="545" y="290" fill="#243d4f" font-size="19">Retain V2 normalization</text>
+<rect x="987" y="170" width="420" height="155" rx="14" fill="white" stroke="#b1c5d1" stroke-width="2"/>
+<text x="1011" y="218" fill="#23496b" font-size="26" font-weight="700">Lighting augmentation</text>
+<text x="1011" y="261" fill="#243d4f" font-size="19">Sample one scene per item</text>
+<text x="1011" y="290" fill="#243d4f" font-size="19">Apply camera-specific responses</text>
+<rect x="55" y="388" width="420" height="155" rx="14" fill="white" stroke="#b1c5d1" stroke-width="2"/>
+<text x="79" y="436" fill="#175e70" font-size="26" font-weight="700">Pi 0.5 full fine-tuning</text>
+<text x="79" y="479" fill="#243d4f" font-size="19">Original flow-matching objective</text>
+<text x="79" y="508" fill="#243d4f" font-size="19">Action supervision unchanged</text>
+<rect x="521" y="388" width="420" height="155" rx="14" fill="white" stroke="#b1c5d1" stroke-width="2"/>
+<text x="545" y="436" fill="#175e70" font-size="26" font-weight="700">Offline comparison</text>
+<text x="545" y="479" fill="#243d4f" font-size="19">Fixed noise and matching trajectories</text>
+<text x="545" y="508" fill="#243d4f" font-size="19">Normal and perturbed action error</text>
+<rect x="987" y="388" width="420" height="155" rx="14" fill="white" stroke="#b1c5d1" stroke-width="2"/>
+<text x="1011" y="436" fill="#23496b" font-size="26" font-weight="700">Policy checkpoint</text>
+<text x="1011" y="479" fill="#243d4f" font-size="19">Existing V2 WebSocket interface</text>
+<text x="1011" y="508" fill="#243d4f" font-size="19">Physical trials require on-site evaluation</text>
+<path d="M55 601 H1385" stroke="#b1c5d1"/>
+</g></svg>

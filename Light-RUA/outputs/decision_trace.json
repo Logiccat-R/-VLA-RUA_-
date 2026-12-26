@@ -1,0 +1,93 @@
+{
+  "seed": 42,
+  "backend": "demo",
+  "records": [
+    {
+      "step": 0,
+      "phase": "grasp",
+      "assessment": {
+        "aligned": false,
+        "visible": true,
+        "confidence": 0.92,
+        "explanation": "pin-hole lateral offset detected during alignment check"
+      },
+      "decision": "continue_vla",
+      "recheck_count": 0,
+      "vla_dispatch": {
+        "executor": "pi0.5_interface",
+        "phase": "grasp",
+        "mode": "continue_vla",
+        "status": "ok"
+      }
+    },
+    {
+      "step": 1,
+      "phase": "align",
+      "assessment": {
+        "aligned": false,
+        "visible": false,
+        "confidence": 0.35,
+        "explanation": "glare or occlusion detected around pin-hole interface"
+      },
+      "decision": "reobserve",
+      "recheck_count": 1,
+      "vla_dispatch": {
+        "status": "held"
+      }
+    },
+    {
+      "step": 2,
+      "phase": "align",
+      "assessment": {
+        "aligned": false,
+        "visible": true,
+        "confidence": 0.92,
+        "explanation": "pin-hole lateral offset detected during alignment check"
+      },
+      "decision": "realign_vla",
+      "recheck_count": 2,
+      "vla_dispatch": {
+        "executor": "pi0.5_interface",
+        "phase": "align",
+        "mode": "realign_vla",
+        "status": "ok"
+      }
+    },
+    {
+      "step": 3,
+      "phase": "align",
+      "assessment": {
+        "aligned": true,
+        "visible": true,
+        "confidence": 0.92,
+        "explanation": "pin and hole clearly visible and aligned"
+      },
+      "decision": "continue_vla",
+      "recheck_count": 0,
+      "vla_dispatch": {
+        "executor": "pi0.5_interface",
+        "phase": "align",
+        "mode": "continue_vla",
+        "status": "ok"
+      }
+    },
+    {
+      "step": 4,
+      "phase": "insert",
+      "assessment": {
+        "aligned": true,
+        "visible": true,
+        "confidence": 0.92,
+        "explanation": "pin and hole clearly visible and aligned"
+      },
+      "decision": "continue_vla",
+      "recheck_count": 0,
+      "vla_dispatch": {
+        "executor": "pi0.5_interface",
+        "phase": "insert",
+        "mode": "continue_vla",
+        "status": "ok"
+      }
+    }
+  ]
+}

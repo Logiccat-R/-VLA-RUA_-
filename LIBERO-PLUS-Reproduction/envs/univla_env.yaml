@@ -1,0 +1,12 @@
+name: libero-univla
+channels: [conda-forge, defaults]
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch==2.2.0
+      - transformers==4.40.1
+      - timm==0.9.10
+      - peft==0.11.1
+      - einops>=0.7.0
+      - draccus==0.8.0
