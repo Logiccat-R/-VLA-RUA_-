@@ -10,7 +10,14 @@ import numpy as np
 from .adapters import ObservationPacket
 from .config import load_models_config, load_suites_config
 from .metrics import aggregate_episode_jsonl
-from .perturbations import ALL_CONDITIONS, SUITES, EpisodeSpec, build_episode_specs
+from .perturbations import (
+    ALL_CONDITIONS,
+    CONDITION_TO_CATEGORY,
+    SUITES,
+    EpisodeSpec,
+    build_episode_specs,
+    resolve_condition_task_indices,
+)
 from .registry import create_adapter
 
 
@@ -32,15 +39,48 @@ def load_completed_episode_ids(log_path: Path) -> set[str]:
     return done
 
 
-def _run_libero_episode(adapter: Any, spec: EpisodeSpec, max_steps: int) -> dict[str, Any]:
-    """Execute one episode against LIBERO-Plus MuJoCo simulator."""
+def _discover_default_classification_json() -> Path | None:
+    """Locate LIBERO-Plus task_classification.json if installed in the environment."""
+    try:
+        import libero
+        root = Path(libero.__file__).resolve().parent
+        for cand in (
+            root / "libero" / "assets" / "task_classification.json",
+            root.parent / "libero" / "libero" / "assets" / "task_classification.json",
+            root.parent / "task_classification.json",
+        ):
+            if cand.exists():
+                return cand
+    except Exception:
+        pass
+    return None
+
+
+def _run_libero_episode(
+    adapter: Any,
+    spec: EpisodeSpec,
+    max_steps: int,
+    classification_json: Path | None = None,
+) -> dict[str, Any]:
+    """Execute one episode against LIBERO-Plus MuJoCo simulator using condition-matched variants."""
     from libero.libero import benchmark
     from libero.libero.envs import OffScreenRenderEnv
 
     bench_dict = benchmark.get_benchmark_dict()
     task_suite = bench_dict[spec.suite]()
-    task = task_suite.get_task(spec.task_index)
-    bddl_file = task_suite.get_task_bddl_file(spec.task_index)
+    n_tasks = task_suite.get_num_tasks()
+    task_names = [task_suite.get_task_bddl_file(i) for i in range(n_tasks)]
+    cls_path = classification_json or _discover_default_classification_json()
+    matched_indices = resolve_condition_task_indices(
+        suite=spec.suite,
+        condition=spec.condition,
+        task_names=task_names,
+        classification_json=cls_path,
+    )
+    resolved_task_idx = matched_indices[spec.task_index % len(matched_indices)]
+    task = task_suite.get_task(resolved_task_idx)
+    bddl_file = task_suite.get_task_bddl_file(resolved_task_idx)
+
     env = OffScreenRenderEnv(
         bddl_file_name=bddl_file,
         camera_heights=256,
@@ -48,7 +88,7 @@ def _run_libero_episode(adapter: Any, spec: EpisodeSpec, max_steps: int) -> dict
     )
     env.seed(spec.seed)
     obs_raw = env.reset()
-    init_states = task_suite.get_task_init_states(spec.task_index)
+    init_states = task_suite.get_task_init_states(resolved_task_idx)
     if len(init_states) > 0:
         obs_raw = env.set_init_state(init_states[spec.trial_index % len(init_states)])
 
@@ -83,7 +123,10 @@ def _run_libero_episode(adapter: Any, spec: EpisodeSpec, max_steps: int) -> dict
         "model": spec.model_key,
         "suite": spec.suite,
         "condition": spec.condition,
+        "libero_plus_category": CONDITION_TO_CATEGORY.get(spec.condition, "Original"),
         "task_index": spec.task_index,
+        "resolved_task_index": resolved_task_idx,
+        "bddl_file": Path(bddl_file).name,
         "trial_index": spec.trial_index,
         "seed": spec.seed,
         "steps": step,
@@ -112,6 +155,7 @@ def _run_dry_episode(adapter: Any, spec: EpisodeSpec) -> dict[str, Any]:
         "model": spec.model_key,
         "suite": spec.suite,
         "condition": spec.condition,
+        "libero_plus_category": CONDITION_TO_CATEGORY.get(spec.condition, "Original"),
         "task_index": spec.task_index,
         "trial_index": spec.trial_index,
         "seed": spec.seed,
@@ -133,6 +177,7 @@ def run_evaluation(
     device: str = "cuda",
     resume: bool = True,
     dry_run: bool = False,
+    classification_json: Path | None = None,
 ) -> dict[str, Any]:
     suites_cfg = load_suites_config()
     output_log.parent.mkdir(parents=True, exist_ok=True)
@@ -160,7 +205,11 @@ def run_evaluation(
                     adapter.load(spec.suite)
                     loaded_suite = spec.suite
                 max_steps = int(suites_cfg.get(spec.suite, {}).get("max_steps", 300))
-                rec = _run_dry_episode(adapter, spec) if dry_run else _run_libero_episode(adapter, spec, max_steps)
+                rec = (
+                    _run_dry_episode(adapter, spec)
+                    if dry_run
+                    else _run_libero_episode(adapter, spec, max_steps, classification_json=classification_json)
+                )
                 fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 fh.flush()
                 completed.add(spec.episode_id)
@@ -184,6 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--trials-per-task", type=int, default=50)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--device", type=str, default="cuda")
+    parser.add_argument("--classification-json", type=Path, default=None, help="Path to LIBERO-Plus task_classification.json")
     parser.add_argument("--output-log", type=Path, default=Path("logs/episodes.jsonl"))
     parser.add_argument("--no-resume", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Run adapter & logging pipeline validation without GPU")
@@ -206,6 +256,7 @@ def main() -> None:
         device=args.device,
         resume=not args.no_resume,
         dry_run=args.dry_run,
+        classification_json=args.classification_json,
     )
     print(json.dumps({k: v for k, v in result.items() if k != "summary"}, ensure_ascii=False, indent=2))
     print(f"Aggregated groups: {len(result['summary'])}")
